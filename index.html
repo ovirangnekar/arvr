@@ -9,7 +9,7 @@
 <div class="bar"><strong id="score"></strong><span id="hint" role="status"></span></div>
 <div class="controls" id="pads"><button data-key="a" aria-label="Left">←</button><button data-key="w" aria-label="Forward">↑</button><button data-key="s" aria-label="Backward">↓</button><button data-key="d" aria-label="Right">→</button><button data-key=" " >Hop</button></div>
 <p><small>Practice with the arrows or <kbd>WASD</kbd>. Hold still on each orange marker, then press <kbd>Space</kbd> to hop.</small></p><p id="availability"></p></main>
-<section id="xrHud" hidden><div><strong id="xrScore"></strong><p id="xrHint"></p><button id="place">Place crossing</button> <button id="leave" class="secondary">Exit AR</button></div><span id="cross" class="target">+</span></section>
+<section id="xrHud" hidden><div><strong id="xrScore"></strong><p id="xrHint"></p><button id="place">Place crossing</button> <button id="reposition" hidden>Reposition</button> <button id="leave" class="secondary">Exit AR</button></div><span id="cross" class="target">+</span></section>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -133,11 +133,11 @@ function cubeRenderer(gl){
   const program=gl.createProgram();
   gl.attachShader(program,shader(gl.VERTEX_SHADER,`
     attribute vec3 vertex; uniform mat4 projection,view,course;
-    uniform vec3 centre,size; varying float shade;
+    uniform vec3 centre,size; varying mediump float shade;
     void main(){shade=.84+.16*vertex.y;gl_Position=projection*view*course*vec4(centre+vertex*size,1.);}
   `));
   gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
-    precision mediump float; uniform vec3 color; varying float shade;
+    precision mediump float; uniform vec3 color; varying mediump float shade;
     void main(){gl_FragColor=vec4(color*shade,1.);}
   `));gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -148,13 +148,12 @@ function cubeRenderer(gl){
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(faces.flatMap(i=>corners[i].map(n=>n*.5))),gl.STATIC_DRAW);
   const attr=gl.getAttribLocation(program,'vertex');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,3,gl.FLOAT,false,0,0);
   const u=Object.fromEntries(['projection','view','course','centre','size','color'].map(n=>[n,gl.getUniformLocation(program,n)]));
-  return (v,basis,placed,holding)=>{
+  return (v,basis,holding)=>{
     gl.uniformMatrix4fv(u.projection,false,v.projectionMatrix);gl.uniformMatrix4fv(u.view,false,v.transform.inverse.matrix);
     gl.uniformMatrix4fv(u.course,false,basis);
     function box(x,y,z,w,h,d,r,g,b){
       gl.uniform3f(u.centre,x,y,z);gl.uniform3f(u.size,w,h,d);gl.uniform3f(u.color,r,g,b);gl.drawArrays(gl.TRIANGLES,0,36);
     }
-    if(!placed){box(0,.015,0,.25,.02,.04,1,.72,.25);box(0,.015,0,.04,.02,.25,1,.72,.25);return;}
     for(const z of [0,...islandZ])box(0,.01,z,3.2,.02,.7,.44,.77,.41);
     for(let i=0;i<2;i++){
       const z=laneZ[i],x=carX(i);box(0,.01,z,3.2,.02,.9,.29,.33,.35);
@@ -170,17 +169,28 @@ function cubeRenderer(gl){
   };
 }
 function courseBasis(hit,pose){
-  const m=pose.transform.matrix, len=Math.hypot(m[8],m[10]);
-  if(len<.14 || hit.transform.matrix[5]<.9)return null;
-  const fx=-m[8]/len,fz=-m[10]/len,{x,y,z}=hit.transform.position;
+  const matrix=pose.transform.matrix;
+  const length=Math.hypot(matrix[8],matrix[10]);
+  if(length<.05)return null; // Point slightly forward to define traffic direction.
+  const fx=-matrix[8]/length, fz=-matrix[10]/length;
+  const {x,y,z}=hit.transform.position;
   return new Float32Array([-fz,0,fx,0, 0,1,0,0, fx,0,fz,0, x,y,z,1]);
+}
+function previewAtFeet(pose, floorPose){
+  const camera=pose.transform.position;
+  // A local-floor space has its origin at floor height. When unavailable,
+  // use a clearly labelled estimate and let the player place the course again.
+  const height=floorPose ? floorPose.transform.position.y : 1.35;
+  const basis=courseBasis({transform:{position:{x:camera.x,y:camera.y-height,z:camera.z}}},pose);
+  if(basis){basis[12]+=.75*basis[8];basis[14]+=.75*basis[10];}
+  return basis;
 }
 async function enterAR(){
   let session,gl;
   try{
     if(!navigator.xr || !await navigator.xr.isSessionSupported('immersive-ar'))
       throw Error('AR needs Android Chrome, Google Play Services for AR, and an HTTPS page. Practice works here.');
-    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','dom-overlay'],domOverlay:{root:$('xrHud')}});
+    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['dom-overlay'],optionalFeatures:['hit-test','local-floor'],domOverlay:{root:$('xrHud')}});
     const run={session,basis:null,candidate:null,ready:false,previous:0,holding:1.35};
     xr=run;reset();$('xrHud').hidden=false;
     session.addEventListener('end',()=>{
@@ -192,33 +202,46 @@ async function enterAR(){
     await gl.makeXRCompatible();
     const layer=new XRWebGLLayer(session,gl);session.updateRenderState({baseLayer:layer});
     const world=await session.requestReferenceSpace('local'),viewer=await session.requestReferenceSpace('viewer');
-    run.source=await session.requestHitTestSource({space:viewer});
+    const floorSpace=await session.requestReferenceSpace('local-floor').catch(()=>null);
+    try{run.source=await session.requestHitTestSource({space:viewer});}catch{run.source=null;}
     world.addEventListener('reset',()=>{run.basis=null;run.candidate=null;reset();});
     const render=cubeRenderer(gl);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
     function frame(t,f){
       session.requestAnimationFrame(frame);
       const pose=f.getViewerPose(world),dt=Math.min(.05,(t-run.previous)/1000);run.previous=t;
-      run.ready=Boolean(pose)&&session.visibilityState==='visible'&&!pose.emulatedPosition;
+      const canDisplay=Boolean(pose)&&session.visibilityState==='visible';
+      run.ready=canDisplay&&!pose.emulatedPosition;
       run.candidate=null;
-      if(!run.ready){clearBaseline();$('xrHint').textContent='Tracking paused. Point back at the floor.';}
+      if(!canDisplay){clearBaseline();$('xrHint').textContent='Tracking paused. Point back at the floor.';}
       else if(!run.basis){
-        const hit=f.getHitTestResults(run.source)[0]?.getPose(world);
-        if(hit)run.candidate=courseBasis(hit,pose);
-        run.y=pose.transform.position.y;
-        $('xrHint').textContent=run.candidate?'Face a clear 3.2 m route. Place the start here.':'Slowly aim at a textured floor.';
-      }else{
+        const camera=pose.transform.position;
+        // Search all hits. A wall or distant tabletop can be the first result.
+        const hits=run.source ? f.getHitTestResults(run.source) : [];
+        const hit=hits.map(result=>result.getPose(world)).find(h=>{
+          if(!h || h.transform.matrix[5]<.85)return false;
+          const p=h.transform.position;
+          return p.y<camera.y-.4 && Math.hypot(p.x-camera.x,p.z-camera.z)<2.5;
+        });
+        run.candidate=hit ? courseBasis(hit,pose) : previewAtFeet(pose,floorSpace && f.getViewerPose(floorSpace));
+        run.y=camera.y;
+        $('xrHint').textContent=!run.candidate?'Tilt the phone slightly forward to see the course.':
+          hit?'Floor detected. Check the preview, then place the crossing.':
+          'Manual preview. Face a clear path and aim slightly down. Place when the roads line up.';
+      }else if(run.ready){
         const p=pose.transform.position,m=run.basis,dx=p.x-m[12],dz=p.z-m[14];
         step({x:dx*m[0]+dz*m[2],y:p.y-m[13],z:dx*m[8]+dz*m[10]},dt);
         $('xrHint').textContent=game.hint;
       }
+      if(canDisplay&&!run.ready){clearBaseline();$('xrHint').textContent='Preview only. Move the phone slowly sideways to enable position tracking.';}
       const ended=game.state==='hit'||game.state==='won';
       $('xrScore').textContent=info();$('cross').hidden=Boolean(run.basis);
+      $('reposition').hidden=!run.basis;
       $('place').hidden=!!run.basis&&!ended;$('place').disabled=!run.ready||(!run.basis&&!run.candidate);
       $('place').textContent=!run.basis?'Place crossing':game.state==='won'?'Next level':'Try again';
       gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-      if(!run.ready||!(run.basis||run.candidate))return;
+      if(!canDisplay||!(run.basis||run.candidate))return;
       for(const v of pose.views){const vp=layer.getViewport(v);gl.viewport(vp.x,vp.y,vp.width,vp.height);
-        render(v,run.basis||run.candidate,!!run.basis,run.holding);}
+        render(v,run.basis||run.candidate,run.holding);}
     }
     session.requestAnimationFrame(frame);
   }catch(e){
@@ -228,6 +251,7 @@ async function enterAR(){
 }
 $('enter').onclick=()=>{if(!xr){$('enter').disabled=true;enterAR();}};
 $('leave').onclick=()=>xr?.session.end();
+$('reposition').onclick=()=>{if(xr){xr.basis=null;xr.candidate=null;reset();}};
 $('place').onclick=()=>{
   if(!xr?.ready)return;
   if(!xr.basis&&xr.candidate){
