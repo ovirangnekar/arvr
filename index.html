@@ -3,13 +3,15 @@
 <title>Carrot Crossing</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#172e22;color:#fff7de;font-family:"Trebuchet MS",system-ui,sans-serif}main{max-width:850px;margin:auto;padding:clamp(12px,3vw,32px)}header,.bar,.actions,.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.bar{justify-content:space-between}h1{font-size:clamp(28px,5vw,48px);letter-spacing:-.06em;margin:0}button{background:#ffab54;color:#301c11;border:0;border-radius:9px;padding:12px 18px;font:700 15px inherit;font-family:inherit;font-weight:bold;cursor:pointer;touch-action:none}button.secondary{background:#cee2b2}button:disabled{opacity:.55;cursor:default}button:focus-visible{outline:3px solid white}#board{width:100%;height:clamp(245px,50vh,500px);display:block;background:#badfa3;border-radius:14px;margin:14px 0}p{line-height:1.45;margin:7px 0}.controls{margin-top:12px}.controls button{min-width:44px}kbd{background:#2d4936;padding:2px 5px;border-radius:4px}small{color:#cfddc3}#xrHud{position:fixed;inset:0;pointer-events:none;padding:18px;color:white}#xrHud div{background:#152b24e8;border-radius:10px;padding:10px 14px;width:fit-content;max-width:95%}#xrHud button{pointer-events:auto;margin-top:8px}#xrHud .target{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:30px;text-shadow:0 1px 4px black}
+
+:root{color-scheme:dark}body{background:#171c21;color:#fff2de}main{max-width:1060px}h1{font-family:Impact,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.015em;font-size:clamp(32px,6vw,66px);line-height:1}header{padding:10px 0 16px;border-bottom:1px solid #485158}button,#courseSize{font:700 15px system-ui;border-radius:5px}.secondary,#courseSize{background:#343c43!important;color:#fff2de;padding:10px;border:1px solid #626a70}#enter{background:#ffab54!important;color:#302010;border:0}#start{background:#ede1c9}#board{height:clamp(290px,53vh,550px);background:#dbd5c9;border:1px solid #747473;border-radius:6px;touch-action:none}.bar{align-items:baseline}#score,#xrScore{color:#ffb769;font:bold 15px monospace}small{color:#ccc4b6}kbd{background:#333c41}.controls button{background:#343c43;color:#ffefdb}.controls button:last-child{background:#f6a354;color:#301c11}#xrHud div{background:#182025d9}label{color:#e1d8c6}#courseSize{margin-left:6px}button:active{transform:translateY(1px)}
 </style>
-<main><header><h1>Carrot Crossing</h1><div class="actions"><button id="start">Play practice</button><button id="enter" class="secondary">Play in AR</button></div></header>
+<main><header><h1>Carrot Crossing</h1><div class="actions"><button id="start">Practice in 3D</button><button id="enter" class="secondary">Play in AR</button></div></header>
 <p><label>AR course <select id="courseSize"><option value="street">Street crossing · 8 m walk</option><option value="compact">Compact crossing · 3.2 m walk</option></select></label></p>
-<canvas id="board" aria-label="Practice course with two roads and two carrot islands"></canvas>
+<canvas id="board" aria-label="First-person crossing practice"></canvas>
 <div class="bar"><strong id="score"></strong><span id="hint" role="status"></span></div>
 <div class="controls" id="pads"><button data-key="a" aria-label="Left">←</button><button data-key="w" aria-label="Forward">↑</button><button data-key="s" aria-label="Backward">↓</button><button data-key="d" aria-label="Right">→</button><button data-key=" " >Hop</button></div>
-<p><small>Practice with the arrows or <kbd>WASD</kbd>. Hold still on each orange marker, then press <kbd>Space</kbd> to hop.</small></p><p id="availability"></p></main>
+<p><small>Practice with the arrows or <kbd>WASD</kbd>. Drag the view to look around. Hold still beneath each carrot, then press <kbd>Space</kbd> to hop.</small></p><p id="availability"></p></main>
 <section id="xrHud" hidden><div><strong id="xrScore"></strong><p id="xrHint"></p><button id="place">Place crossing</button> <button id="reposition" hidden>Reposition</button> <button id="leave" class="secondary">Exit AR</button></div><span id="cross" class="target">+</span></section>
 <script>
 'use strict';
@@ -17,9 +19,9 @@ const $ = id => document.getElementById(id);
 const laneZ = [.8, 2.4], islandZ = [1.6, 3.2];
 const keys = new Set();
 let game, player, hopTime, xr = null, lastTime = 0;
-const carX = i => ((game.time * Math.min(1.85, .85 + .2 * (game.level - 1)) + 1.4*i) % 4.2 - 2.1) * (i ? -1 : 1);
+const carX = i => ((game.time * Math.min(1.85, .85 + .2 * (game.level - 1)) + 1.4*i + .9) % 4.2 - 2.1) * (i ? -1 : 1);
 function reset(level = 1, state = 'ready') {
-  game = {level, state, time:0, count:0, steady:0, base:null, hint:'Collect the carrots on both footpaths.'};
+  game = {level, state, time:0, count:0, steady:0, base:null, hint:'Cross both lanes and collect two carrots.'};
   player = {x:0, y:1.35, z:0}; hopTime = 0; keys.clear();
 }
 function retry() { reset(game.level + (game.state === 'won' ? 1 : 0), 'start'); }
@@ -39,23 +41,23 @@ function step(p, dt, scale=compact) {
     const dx = Math.max(0,Math.abs(p.x-carX(i))-.375);
     const dz = Math.max(0,Math.abs(p.z-laneZ[i])-.2);
     if (Math.hypot(dx*scale.width, dz*scale.length) <= .13) {
-      game.state='hit'; game.hint='Traffic hit! Try again from the start.'; return;
+      sound([140,85]);game.state='hit'; game.hint='Traffic hit! Try again from the start.'; return;
     }
   }
   if (Math.abs(p.x)>1.6 || p.z<-.5 || p.z>3.7) {
     game.state='hit'; game.hint='Outside the course. Return to the start.'; return;
   }
   if (Math.hypot(p.x*scale.width, (p.z-islandZ[game.count])*scale.length) > .28) {
-    clearBaseline(); game.hint='Watch the traffic. Cross to the orange marker.'; return;
+    clearBaseline(); game.hint='Watch the traffic. Cross to the carrot.'; return;
   }
   // Arm after half a second of stillness. Only a rise above this baseline counts.
   if (game.base === null || (game.steady < .5 && Math.abs(p.y-game.base)>.04)) {
     game.base=p.y; game.steady=0;
   }
   game.steady+=dt;
-  game.hint=game.steady<.5 ? 'Hold steady on the marker.' : 'Hop or lift the phone!';
+  game.hint=game.steady<.5 ? 'Hold steady beneath the carrot.' : 'Hop or lift the phone!';
   if (game.steady>=.5 && p.y-game.base>=.13) {
-    game.count++; clearBaseline();
+    game.count++; sound(game.count===2?[523,659,784,1046]:[659,880]);clearBaseline();
     if (game.count===2) {game.state='won';game.hint='Both carrots collected!';}
     else game.hint='One collected! Cross the next road.';
   }
@@ -63,7 +65,21 @@ function step(p, dt, scale=compact) {
 function info() {return 'Level '+game.level+'   ·   '+game.count+'/2 carrots';}
 function sync() {
   $('score').textContent=info(); $('hint').textContent=game.hint;
-  $('start').textContent=game.state==='won'?'Next level':game.state==='hit'?'Try again':game.state==='ready'?'Play practice':'Restart practice';
+  $('start').textContent=game.state==='won'?'Next level':game.state==='hit'?'Try again':game.state==='ready'?'Practice in 3D':'Restart practice';
+}
+let audioContext;
+function enableSound(){
+  try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio){audioContext??=new Audio();audioContext.resume().catch(()=>{});}}catch{}
+}
+function sound(notes){
+  if(!audioContext||audioContext.state!=='running')return;
+  notes.forEach((hz,i)=>{
+    const osc=audioContext.createOscillator(),gain=audioContext.createGain(),t=audioContext.currentTime+i*.09;
+    osc.type='triangle';osc.frequency.value=hz;gain.gain.setValueAtTime(.001,t);
+    gain.gain.exponentialRampToValueAtTime(.12,t+.012);gain.gain.exponentialRampToValueAtTime(.001,t+.17);
+    osc.connect(gain);gain.connect(audioContext.destination);osc.start(t);osc.stop(t+.18);
+    osc.onended=()=>{osc.disconnect();gain.disconnect();};
+  });
 }
 function keyDown(k) {
   if (xr) return;
@@ -82,43 +98,49 @@ for(const b of $('pads').children){
   b.onlostpointercapture=()=>keys.delete(b.dataset.key);
 }
 window.onblur=()=>keys.clear();
-$('start').onclick=e=>{retry();e.currentTarget.blur();sync();};
+$('start').onclick=e=>{enableSound();yaw=0;pitch=-.18;retry();e.currentTarget.blur();sync();};
 reset();
-const ctx=$('board').getContext('2d');
+// Practice renders the very same metre-scale scene as AR. Only the source
+// of the view matrix changes: keyboard/drag here, tracked phone pose in AR.
+const board=$('board'), practiceGL=board.getContext('webgl',{alpha:false,antialias:true});
+const previewScene=practiceGL ? cubeRenderer(practiceGL) : null;
+const forwardBasis=new Float32Array([1,0,0,0,0,1,0,0,0,0,-1,0,0,0,0,1]);
+let yaw=0,pitch=-.18,drag=null;
+board.onpointerdown=e=>{board.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];};
+board.onpointermove=e=>{
+  if(!drag)return;
+  yaw-=(e.clientX-drag[0])*.006;pitch=Math.max(-1.25,Math.min(1,pitch-(e.clientY-drag[1])*.005));
+  drag=[e.clientX,e.clientY];
+};
+board.onlostpointercapture=()=>drag=null;
 function drawBoard(){
-  const c=ctx.canvas, width=c.clientWidth, height=c.clientHeight, ratio=Math.min(devicePixelRatio||1,2);
-  if(c.width!==Math.round(width*ratio)||c.height!==Math.round(height*ratio)){c.width=Math.round(width*ratio);c.height=Math.round(height*ratio);}
-  ctx.setTransform(ratio,0,0,ratio,0,0);
-  const sx=width/4.25, sz=height/4.2;
-  const X=x=>width/2+x*sx, Z=z=>height-(z+.5)*sz;
-  function rect(x,z,w,d,color){ctx.fillStyle=color;ctx.fillRect(X(x-w/2),Z(z+d/2),w*sx,d*sz);}
-  rect(0,1.6,6,5,'#9ac87b');
-  for(let i=0;i<2;i++){
-    const z=laneZ[i], x=carX(i);
-    rect(0,z,5,.9,'#45545a');
-    for(let n=-5;n<=5;n++)rect(n*.5,z,.23,.035,'#e7d6a1');
-    for(const a of [-1,1])for(const b of [-1,1])rect(x+a*.22,z+b*.18,.14,.11,'#253537');
-    rect(x,z,.75,.36,i?'#6fc3d9':'#eb7856');rect(x,z,.32,.28,'#def1e4');
-    if(i>=game.count){
-      rect(0,islandZ[i],.48,.48,'#ffe7a6'); const y=Z(islandZ[i]),cx=X(0);
-      ctx.fillStyle='#f47c2a';ctx.beginPath();ctx.moveTo(cx-9,y-5);ctx.lineTo(cx+9,y-5);ctx.lineTo(cx-3,y+12);ctx.fill();
-      ctx.fillStyle='#377f45';ctx.fillRect(cx-2,y-12,5,8);
-    }
-  }
-  const cx=X(player.x),cy=Z(player.z);
-  ctx.fillStyle='#467241';ctx.beginPath();ctx.ellipse(cx,cy,12,6,0,0,2*Math.PI);ctx.fill();
-  const lift=(player.y-1.35)*42;ctx.fillStyle='#fff5dc';ctx.strokeStyle='#334a39';ctx.lineWidth=2;
-  ctx.beginPath();ctx.arc(cx,cy-8-lift,10,0,2*Math.PI);ctx.fill();ctx.stroke();
-  for(const side of [-1,1]){ctx.beginPath();ctx.ellipse(cx+side*5,cy-20-lift,3,7,side*.18,0,2*Math.PI);ctx.fill();ctx.stroke();}
+  if(!practiceGL){$('availability').textContent='Enable WebGL in this browser to see the course.';return;}
+  const gl=practiceGL, ratio=Math.min(devicePixelRatio||1,1.6);
+  const w=Math.max(1,Math.round(board.clientWidth*ratio)),h=Math.max(1,Math.round(board.clientHeight*ratio));
+  if(board.width!==w || board.height!==h){board.width=w;board.height=h;}
+  gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.clearColor(.80,.79,.74,1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const scale=$('courseSize').value==='compact'?compact:street;
+  const idle=game.state==='ready', angle=idle?yaw+.22:yaw, tilt=idle?pitch-.14:pitch;
+  const c=Math.cos(angle),sn=Math.sin(angle),up=Math.cos(tilt),v=Math.sin(tilt);
+  const x=idle?-1.6:player.x*scale.width,y=idle?2.05:player.y,z=idle?1.8:-player.z*scale.length;
+  const view=new Float32Array([c,-sn*v,-sn*up,0,0,up,-v,0,sn,c*v,c*up,0,
+    -c*x-sn*z,sn*v*x-up*y-c*v*z,sn*up*x+v*y-c*up*z,1]);
+  const f=1.45;
+  const projection=new Float32Array([f*h/w,0,0,0,0,f,0,0,0,0,-1.002,-1,0,0,-.06,0]);
+  previewScene({projectionMatrix:projection,transform:{inverse:{matrix:view}}},forwardBasis,1.35,scale);
 }
 function practiceFrame(t){
   if(!xr){
     const dt=Math.min(.05,(t-lastTime)/1000);
     if(['play','start'].includes(game.state)){
       const x=Number(keys.has('d'))-Number(keys.has('a')), z=Number(keys.has('w'))-Number(keys.has('s'));
-      const scale=dt*1.15/Math.max(1,Math.hypot(x,z));player.x+=x*scale;player.z+=z*scale;
+      const scale=$('courseSize').value==='compact'?compact:street;
+      const distance=dt*1.55/Math.max(1,Math.hypot(x,z));
+      player.x+=(x*Math.cos(yaw)+z*Math.sin(yaw))*distance/scale.width;
+      player.z+=(z*Math.cos(yaw)-x*Math.sin(yaw))*distance/scale.length;
       hopTime=Math.max(0,hopTime-dt);player.y=1.35+.23*Math.sin(hopTime/.5*Math.PI);
-      step(player,dt);
+      step(player,dt,scale);
     }
     drawBoard();sync();
   }
@@ -135,9 +157,9 @@ function cubeRenderer(gl){
   }
   const program=gl.createProgram();
   gl.attachShader(program,shader(gl.VERTEX_SHADER,`
-    attribute vec3 vertex; uniform mat4 projection,view,course;
+    attribute vec3 vertex; attribute float light; uniform mat4 projection,view,course;
     uniform vec3 centre,size; varying mediump float shade;
-    void main(){shade=.84+.16*vertex.y;gl_Position=projection*view*course*vec4(centre+vertex*size,1.);}
+    void main(){shade=light;gl_Position=projection*view*course*vec4(centre+vertex*size,1.);}
   `));
   gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
     precision mediump float; uniform vec3 color; varying mediump float shade;
@@ -148,8 +170,11 @@ function cubeRenderer(gl){
   const corners=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
   const faces=[0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,3,2,6,3,6,7,0,3,7,0,7,4,1,5,6,1,6,2];
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(faces.flatMap(i=>corners[i].map(n=>n*.5))),gl.STATIC_DRAW);
-  const attr=gl.getAttribLocation(program,'vertex');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,3,gl.FLOAT,false,0,0);
+  // Face shading stays consistent as the viewer walks around each vehicle.
+  const data=faces.flatMap((corner,index)=>[...corners[corner].map(n=>n*.5),[.85,.73,.66,1,.78,.92][Math.floor(index/6)]]);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+  const attr=gl.getAttribLocation(program,'vertex');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,3,gl.FLOAT,false,16,0);
+  const light=gl.getAttribLocation(program,"light");gl.enableVertexAttribArray(light);gl.vertexAttribPointer(light,1,gl.FLOAT,false,16,12);
   const u=Object.fromEntries(['projection','view','course','centre','size','color'].map(n=>[n,gl.getUniformLocation(program,n)]));
   return (v,basis,holding,scale=compact)=>{
     gl.uniformMatrix4fv(u.projection,false,v.projectionMatrix);gl.uniformMatrix4fv(u.view,false,v.transform.inverse.matrix);
@@ -157,9 +182,28 @@ function cubeRenderer(gl){
     function box(x,y,z,w,h,d,r,g,b){
       gl.uniform3f(u.centre,x*scale.width,y,z*scale.length);gl.uniform3f(u.size,w*scale.width,h,d*scale.length);gl.uniform3f(u.color,r,g,b);gl.drawArrays(gl.TRIANGLES,0,36);
     }
-    for(const z of [0,...islandZ])box(0,.01,z,3.2,.02,.7,.44,.77,.41);
+    // A neutral room provides scale cues for laptop practice. In AR the
+    // camera supplies all these surfaces, including the floor between roads.
+    if(!xr && gl===practiceGL){
+      function roomBox(x,y,z,w,h,d,r,g,b){
+        box(x/scale.width,y,z/scale.length,w/scale.width,h,d/scale.length,r,g,b);
+      }
+      roomBox(0,-.07,6,48,.12,48,.78,.75,.69);
+      for(let line=-16;line<=24;line+=2){
+        roomBox(line,-.007,6,.008,.004,40,.64,.61,.56);
+        roomBox(0,-.007,line,40,.004,.008,.64,.61,.56);
+      }
+      roomBox(0,3,17,44,6,.2,.85,.84,.79);
+      for(let i=-4;i<=4;i++){
+        roomBox(i*4,3.2,16.85,3.68,3.8,.08,.69,.82,.84);
+        roomBox(i*4,3.55,16.76,3.68,.07,.06,.88,.87,.81);
+        roomBox(i*4,3.2,16.76,.07,3.8,.06,.88,.87,.81);
+      }
+    }
+    // Leave the islands transparent so the real floor remains visible between lanes.
     for(let i=0;i<2;i++){
       const z=laneZ[i],x=carX(i);box(0,.01,z,3.2,.02,.9,.29,.33,.35);
+      for(const shoulder of [-1,1])box(0,.024,z+shoulder*.43,3.2,.004,.012,.97,.72,.26);
       for(let n=-3;n<=3;n++)box(n*.44,.025,z,.21,.01,.035,1,.93,.75);
       // Road markings, roadside signals and windows give the player familiar
       // references for judging distance while looking forward through the phone.
@@ -176,12 +220,27 @@ function cubeRenderer(gl){
       carPart(0,.415,0,.36,.025,.33,i?.3:.96,i?.72:.42,i?.88:.28);
       for(const axle of [-1,1])for(const side of [-1,1])
         carPart(axle*.22,.1,side*.2,.14,.14,.06,.11,.13,.14);
+      // Window pillars, beltline trim and wheel hubs remain visible from the island.
+      for(const flank of [-1,1]){
+        carPart(0,.34,flank*.168,.026,.13,.012,.15,.19,.22);
+        carPart(0,.235,flank*.202,.68,.025,.012,.18,.22,.24);
+        for(const axle of [-1,1])carPart(axle*.22,.1,flank*.233,.073,.073,.012,.72,.75,.74);
+        carPart(i?.374:-.374,.21,flank*.135,.015,.045,.075,.97,.12,.09);
+      }
       for(const side of [-1,1])
         carPart(i?-.374:.374,.21,side*.135,.015,.045,.08,1,.92,.59);
       if(i>=game.count){
-        const iz=islandZ[i];box(0,.034,iz,.48/scale.width,.02,.48/scale.length,1,.63,.27);
-        box(0,holding+.32,iz,.13/scale.width,.2,.13/scale.length,1,.43,.06);box(0,holding+.19,iz,.07/scale.width,.08,.07/scale.length,1,.43,.06);
-        box(0,holding+.46,iz,.085/scale.width,.1,.07/scale.length,.25,.7,.25);
+        const iz=islandZ[i];
+        const lift=holding+.34+.04*Math.sin(game.time*3+i);
+        // Stepped silhouette reads as a carrot from the road and from below.
+        for(let layer=0;layer<4;layer++){
+          const width=.07+layer*.055;
+          box(0,lift-.2+layer*.074,iz,width/scale.width,.076,width/scale.length,1,.40+layer*.04,.08);
+        }
+        for(const side of [-1,1]){
+          box(side*.045/scale.width,lift+.12,iz,.065/scale.width,.13,.065/scale.length,.23,.65,.28);
+          box(side*.085/scale.width,lift+.2,iz,.085/scale.width,.085,.075/scale.length,.41,.82,.32);
+        }
       }
     }
   };
@@ -194,21 +253,25 @@ function courseBasis(hit,pose){
   const {x,y,z}=hit.transform.position;
   return new Float32Array([-fz,0,fx,0, 0,1,0,0, fx,0,fz,0, x,y,z,1]);
 }
-function previewAtFeet(pose, floorPose){
-  const camera=pose.transform.position;
-  // A local-floor space has its origin at floor height. When unavailable,
-  // use a clearly labelled estimate and let the player place the course again.
-  const height=floorPose ? floorPose.transform.position.y : 1.35;
-  const basis=courseBasis({transform:{position:{x:camera.x,y:camera.y-height,z:camera.z}}},pose);
-  if(basis){basis[12]+=.75*basis[8];basis[14]+=.75*basis[10];}
-  return basis;
+function findFloor(poses, camera, floorY){
+  // When the device supplies floor height, use it to reject raised surfaces.
+  // Otherwise choose the lowest nearby upward-facing hit under the crosshair.
+  let lowest=null;
+  for(const h of poses){
+    if(!h || h.emulatedPosition || h.transform.matrix[5]<.97)continue;
+    const p=h.transform.position;
+    if(camera.y-p.y<.35 || Math.hypot(p.x-camera.x,p.z-camera.z)>3)continue;
+    if(floorY!==null && Math.abs(p.y-floorY)>.25)continue;
+    if(!lowest || p.y<lowest.transform.position.y)lowest=h;
+  }
+  return lowest;
 }
 async function enterAR(){
   let session,gl;
   try{
     if(!navigator.xr || !await navigator.xr.isSessionSupported('immersive-ar'))
       throw Error('AR needs Android Chrome, Google Play Services for AR, and an HTTPS page. Practice works here.');
-    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['dom-overlay'],optionalFeatures:['hit-test','local-floor'],domOverlay:{root:$('xrHud')}});
+    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['dom-overlay','hit-test'],optionalFeatures:['local-floor'],domOverlay:{root:$('xrHud')}});
     const run={session,basis:null,candidate:null,ready:false,previous:0,holding:1.35};
     run.scale=$('courseSize').value==='compact'?compact:street;
     xr=run;reset();$('xrHud').hidden=false;
@@ -222,7 +285,7 @@ async function enterAR(){
     const layer=new XRWebGLLayer(session,gl);session.updateRenderState({baseLayer:layer});
     const world=await session.requestReferenceSpace('local'),viewer=await session.requestReferenceSpace('viewer');
     const floorSpace=await session.requestReferenceSpace('local-floor').catch(()=>null);
-    try{run.source=await session.requestHitTestSource({space:viewer});}catch{run.source=null;}
+    run.source=await session.requestHitTestSource({space:viewer});
     world.addEventListener('reset',()=>{run.basis=null;run.candidate=null;reset();});
     const render=cubeRenderer(gl);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
     function frame(t,f){
@@ -234,25 +297,23 @@ async function enterAR(){
       if(!canDisplay){clearBaseline();$('xrHint').textContent='Tracking paused. Point back at the floor.';}
       else if(!run.basis){
         const camera=pose.transform.position;
-        // Search all hits. A wall or distant tabletop can be the first result.
-        const hits=run.source ? f.getHitTestResults(run.source) : [];
-        const hit=hits.map(result=>result.getPose(world)).find(h=>{
-          if(!h || h.transform.matrix[5]<.85)return false;
-          const p=h.transform.position;
-          return p.y<camera.y-.4 && Math.hypot(p.x-camera.x,p.z-camera.z)<2.5;
-        });
-        run.candidate=hit ? courseBasis(hit,pose) : previewAtFeet(pose,floorSpace && f.getViewerPose(floorSpace));
+        const reference=floorSpace && f.getPose(floorSpace,world);
+        const floorY=reference && !reference.emulatedPosition ? reference.transform.position.y : null;
+        const hits=f.getHitTestResults(run.source).map(result=>result.getPose(world));
+        const hit=findFloor(hits,camera,floorY);
+        run.candidate=hit ? courseBasis(hit,pose) : null;
         // Start beneath the player. Use the detected surface only for elevation;
         // aiming across the room must not push the whole level into the distance.
         if(run.candidate){run.candidate[12]=camera.x;run.candidate[14]=camera.z;}
         run.y=camera.y;
-        $('xrHint').textContent=!run.candidate?'Tilt the phone slightly forward to see the course.':
-          hit?'Floor detected. Check the preview, then place the crossing.':
-          'Manual preview. Face a clear path and aim slightly down. Place when the roads line up.';
+        $('xrHint').textContent=run.candidate?'Floor found. Check the roads and tap Place crossing.':
+          'Scan the actual floor ahead. Move the phone slowly with the crosshair on the floor.';
       }else if(run.ready){
         const p=pose.transform.position,m=run.basis,dx=p.x-m[12],dz=p.z-m[14];
         step({x:(dx*m[0]+dz*m[2])/run.scale.width,y:p.y-m[13],z:(dx*m[8]+dz*m[10])/run.scale.length},dt,run.scale);
-        $('xrHint').textContent=game.hint;
+        const metres = game.state==='play' && game.count<2 ?
+          Math.hypot(dx*m[0]+dz*m[2],dx*m[8]+dz*m[10]-islandZ[game.count]*run.scale.length) : 0;
+        $('xrHint').textContent=game.hint+(metres>.28?'  ·  '+metres.toFixed(1)+' m to carrot':'');
       }
       if(canDisplay&&!run.ready){clearBaseline();$('xrHint').textContent='Preview only. Move the phone slowly sideways to enable position tracking.';}
       const ended=game.state==='hit'||game.state==='won';
@@ -271,7 +332,7 @@ async function enterAR(){
     $('availability').textContent='Could not start AR. '+e.message;$('enter').disabled=false;
   }
 }
-$('enter').onclick=()=>{if(!xr){$('enter').disabled=true;enterAR();}};
+$('enter').onclick=()=>{if(!xr){enableSound();$('enter').disabled=true;enterAR();}};
 $('leave').onclick=()=>xr?.session.end();
 $('reposition').onclick=()=>{if(xr){xr.basis=null;xr.candidate=null;reset();}};
 $('place').onclick=()=>{
