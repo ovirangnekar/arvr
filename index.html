@@ -279,7 +279,7 @@ function coursePosition(point, basis) {
     z: x*basis[8] + y*basis[9] + z*basis[10]
   };
 }
-function findFloor(frame, run, world, camera, floorY) {
+function findFloor(frame, run, world, camera) {
   let lowest = null;
   for (const result of frame.getHitTestResults(run.source)) {
     const pose = result.getPose(world);
@@ -294,24 +294,22 @@ function findFloor(frame, run, world, camera, floorY) {
   if (!lowest) return null;
   const point = lowest.pose.transform.position;
   if (run.floorPlane && coursePosition(point, run.floorPlane).y > .12) return null;
-  // local-floor can be estimated. Apply it only to the lowest real hit so a
-  // bad estimate cannot select a table when the floor was visible below it.
-  if (floorY !== null && Math.abs(point.y-floorY) <= .15) return lowest;
-  // A deliberate close scan measures the bare floor independently.
-  return Math.hypot(camera.x-point.x, camera.y-point.y, camera.z-point.z) <= .4 ? lowest : null;
+  // The player confirms the measured surface using the visible start marker.
+  return lowest;
 }
 function floorIsSteady(run, hit, time) {
   if (!hit) {
-    run.sample = null;
+    if (run.sample && time-run.sample.lastSeen > 300) run.sample = null;
     return false;
   }
   const {matrix, position} = hit.pose.transform;
   const sample = run.sample;
-  const samePlane = sample && time-sample.lastSeen < 250 && Math.abs(coursePosition(position, sample.plane).y) < .035 &&
-    matrix[4]*sample.plane[4] + matrix[5]*sample.plane[5] + matrix[6]*sample.plane[6] > .997;
-  if (!samePlane) run.sample = {plane: matrix, since: time};
+  const samePlane = sample && time-sample.lastSeen <= 300 && Math.abs(coursePosition(position, sample.plane).y) < .06 &&
+    matrix[4]*sample.plane[4] + matrix[5]*sample.plane[5] + matrix[6]*sample.plane[6] > .99;
+  if (!samePlane) run.sample = {plane: matrix, since: time, hits: 0};
   run.sample.lastSeen = time;
-  if (time-run.sample.since < 350) return false;
+  run.sample.hits++;
+  if (run.sample.hits < 3 || time-run.sample.since < 200) return false;
   run.floorPlane = matrix;
   return true;
 }
@@ -340,7 +338,7 @@ async function enterAR(){
   try{
     if(!navigator.xr || !await navigator.xr.isSessionSupported('immersive-ar'))
       throw Error('AR needs Android Chrome, Google Play Services for AR, and an HTTPS page. Practice works here.');
-    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['dom-overlay','hit-test'],optionalFeatures:['local-floor','anchors'],domOverlay:{root:$('xrHud')}});
+    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['dom-overlay','hit-test'],optionalFeatures:['anchors'],domOverlay:{root:$('xrHud')}});
     const run={session,placement:null,preview:null,sample:null,floorPlane:null,requestedSpot:null,ready:false,previous:0,holding:1.35};
     run.scale=$('courseSize').value==='compact'?compact:street;
     xr=run;reset();$('xrHud').hidden=false;
@@ -353,7 +351,6 @@ async function enterAR(){
     await gl.makeXRCompatible();
     const layer=new XRWebGLLayer(session,gl);session.updateRenderState({baseLayer:layer});
     const world=await session.requestReferenceSpace('local'),viewer=await session.requestReferenceSpace('viewer');
-    const floorSpace=await session.requestReferenceSpace('local-floor').catch(()=>null);
     run.source=await session.requestHitTestSource({space:viewer,entityTypes:['plane']});
     world.addEventListener('reset',()=>clearPlacement(run));
     const render=cubeRenderer(gl);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
@@ -377,9 +374,7 @@ async function enterAR(){
         $('xrHint').textContent = 'Tracking paused. Move the phone slowly and point back at the floor.';
       } else if (!run.placement) {
         const camera = pose.transform.position;
-        const reference = floorSpace && f.getPose(floorSpace, world);
-        const floorY = reference && !reference.emulatedPosition ? reference.transform.position.y : null;
-        const hit = findFloor(f, run, world, camera, floorY);
+        const hit = findFloor(f, run, world, camera);
         const steady = floorIsSteady(run, hit, t);
         if (steady && camera.y-hit.pose.transform.position.y < .4) {
           $('xrHint').textContent = 'Floor measured. Raise the phone to playing height and aim at your starting spot.';
@@ -398,7 +393,7 @@ async function enterAR(){
           }
         } else {
           $('xrHint').textContent = hit ? 'Hold the crosshair steady on the floor.' :
-            'Aim at bare floor. If the marker stays hidden, scan it from about 25 cm above.';
+            'Move the phone slowly sideways while aiming at a textured patch of bare floor.';
         }
       } else {
         const p = coursePosition(pose.transform.position, run.placement.basis);

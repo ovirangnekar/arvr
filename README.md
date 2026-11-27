@@ -6,7 +6,7 @@ Open **index.html** in Chrome and choose **Practice in 3D**. It runs offline wit
 
 For first-person AR, serve the same file over HTTPS and open it directly in Android Chrome with Google Play Services for AR installed. Choose **Play in AR** facing a clear path. Street mode uses an 8 m route and compact mode uses a 3.2 m route.
 
-Aim at a recognizable spot on the bare floor, such as a tile seam. Hold briefly until the gold start marker appears on that spot, then tap **Place crossing**. If the phone cannot identify the floor at playing height, point down from about 25 cm above the floor until **Floor measured** appears. Raise the phone and aim at the starting spot again. Take a step sideways to check the marker stays on the seam. Use **Reposition** to scan another spot.
+Aim at a recognizable spot on the bare floor, such as a tile seam. Hold briefly until the gold start marker appears on that spot, then tap **Place crossing**. If the marker stays hidden, move the phone slowly sideways while aiming at a textured patch of floor. Take a step sideways to check the marker stays on the seam. Use **Reposition** to scan another spot.
 
 Step onto the marker to begin. Wait for gaps, walk beneath each floating carrot, and lift the phone about 13 cm when prompted. After a hit or a win, walk back to the start.
 
