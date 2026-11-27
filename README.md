@@ -1,5 +1,16 @@
 # Carrot Crossing
 
+## Play in a browser
+
+Open **index.html** in Chrome and choose **Play practice**. It runs offline with a keyboard or the on-screen buttons. Walk to an orange marker, hold still for half a second, then hop. Collect both carrots to play a faster round.
+
+For first-person AR, serve the same file over HTTPS and open it directly in Android Chrome with Google Play Services for AR installed. Choose **Play in AR**, point at a textured floor, then place the course facing a clear 3.2 metre path. Stand on the starting footpath. Wait for gaps, walk to each orange marker, and lift the phone about 13 cm when prompted. After a hit or a win, walk back to the start. WebXR support is checked at runtime.
+
+To host using GitHub Pages, choose **Settings → Pages → Deploy from a branch → main → / (root)** and open the site URL GitHub reports. The web game uses JavaScript, Canvas 2D, WebGL and WebXR. All browser code lives in index.html, with no packages or build step.
+
+## Unity edition
+
+
 A first-person Android AR crossing game for a short, clear indoor space. Place two virtual roads on the floor, wait for gaps in opposing traffic, and pick up the carrots on the central pedestrian island and far footpath. A small hop or a deliberate phone lift collects a carrot. Complete a round to unlock faster traffic on the same course.
 
 ## Play on a laptop
