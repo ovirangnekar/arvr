@@ -200,20 +200,25 @@ function cubeRenderer(gl){
         roomBox(i*4,3.2,16.76,.07,3.8,.06,.88,.87,.81);
       }
     }
-    // Leave the islands transparent so the real floor remains visible between lanes.
+    // The local y=0 plane is the walking surface. Only the paint sits above it.
+    if (xr) {
+      box(0,.001,0,.28/scale.width,.002,.025/scale.length,1,.72,.26);
+      box(0,.001,0,.025/scale.width,.002,.28/scale.length,1,.72,.26);
+    }
     for(let i=0;i<2;i++){
-      const z=laneZ[i],x=carX(i);box(0,.01,z,3.2,.02,.9,.29,.33,.35);
-      for(const shoulder of [-1,1])box(0,.024,z+shoulder*.43,3.2,.004,.012,.97,.72,.26);
-      for(let n=-3;n<=3;n++)box(n*.44,.025,z,.21,.01,.035,1,.93,.75);
+      const z=laneZ[i],x=carX(i);box(0,-.005,z,3.2,.01,.9,.29,.33,.35);
+      for(const shoulder of [-1,1])box(0,.0005,z+shoulder*.43,3.2,.001,.012,.97,.72,.26);
+      for(let n=-3;n<=3;n++)box(n*.44,.0005,z,.21,.001,.035,1,.93,.75);
       // Road markings, roadside signals and windows give the player familiar
       // references for judging distance while looking forward through the phone.
-      for(let n=-2;n<=2;n++)box(n*.075,.029,z,.035,.01,.82,.93,.93,.85);
+      for(let n=-2;n<=2;n++)box(n*.075,.0015,z,.035,.001,.82,.93,.93,.85);
       const side=i===0?-1:1, edge=side*.47;
       box(edge,.78,z+.48,.035,1.56,.045,.23,.29,.26);
       box(edge,1.62,z+.48,.07,.33,.075,.14,.17,.16);
       box(edge,1.62,z+.465,.047,.095,.06,1,.72,.1);
       function carPart(offset,y,depth,w,h,d,r,g,b){
-        box(x+offset,y*scale.carHeight,z+depth,w,h*scale.carHeight,d,r,g,b);
+        // The tyre bottoms are at 0.03 m in the car model, before street scaling.
+        box(x+offset,(y-.03)*scale.carHeight,z+depth,w,h*scale.carHeight,d,r,g,b);
       }
       carPart(0,.18,0,.75,.23,.4,i?.3:.96,i?.72:.42,i?.88:.28);
       carPart(0,.34,0,.39,.13,.33,.48,.72,.78);
@@ -245,39 +250,103 @@ function cubeRenderer(gl){
     }
   };
 }
-function courseBasis(hit,pose){
-  const matrix=pose.transform.matrix;
-  const length=Math.hypot(matrix[8],matrix[10]);
-  if(length<.05)return null; // Point slightly forward to define traffic direction.
-  const fx=-matrix[8]/length, fz=-matrix[10]/length;
-  const {x,y,z}=hit.transform.position;
-  return new Float32Array([-fz,0,fx,0, 0,1,0,0, fx,0,fz,0, x,y,z,1]);
-}
-function findFloor(poses, camera, floorY){
-  // When the device supplies floor height, use it to reject raised surfaces.
-  // Otherwise choose the lowest nearby upward-facing hit under the crosshair.
-  let lowest=null;
-  for(const h of poses){
-    if(!h || h.emulatedPosition || h.transform.matrix[5]<.97)continue;
-    const p=h.transform.position;
-    if(camera.y-p.y<.35 || Math.hypot(p.x-camera.x,p.z-camera.z)>3)continue;
-    if(floorY!==null && Math.abs(p.y-floorY)>.25)continue;
-    if(!lowest || p.y<lowest.transform.position.y)lowest=h;
+function floorHeading(surface, view) {
+  // Express the player's horizontal heading in the hit plane's own X/Z axes.
+  let x = -view[8], z = -view[10];
+  if (Math.hypot(x, z) < .1) {
+    x = view[2];
+    z = -view[0]; // Looking straight down: the screen's right axis still gives a heading.
   }
-  return lowest;
+  const across = x*surface[0] + z*surface[2], along = x*surface[8] + z*surface[10];
+  const length = Math.hypot(across, along);
+  return [across/length, along/length];
+}
+function courseBasis(surface, heading) {
+  // Keep the measured point and normal. Rotate only within the floor plane.
+  const basis = new Float32Array(surface);
+  const [x, z] = heading;
+  for (let axis = 0; axis < 3; axis++) {
+    basis[axis] = -z*surface[axis] + x*surface[8+axis];
+    basis[8+axis] = x*surface[axis] + z*surface[8+axis];
+  }
+  return basis;
+}
+function coursePosition(point, basis) {
+  const x = point.x-basis[12], y = point.y-basis[13], z = point.z-basis[14];
+  return {
+    x: x*basis[0] + y*basis[1] + z*basis[2],
+    y: x*basis[4] + y*basis[5] + z*basis[6],
+    z: x*basis[8] + y*basis[9] + z*basis[10]
+  };
+}
+function findFloor(frame, run, world, camera, floorY) {
+  let lowest = null;
+  for (const result of frame.getHitTestResults(run.source)) {
+    const pose = result.getPose(world);
+    if (!pose || pose.emulatedPosition || pose.transform.matrix[5] < .97) continue;
+    const point = pose.transform.position;
+    const drop = camera.y-point.y, range = Math.hypot(point.x-camera.x, point.z-camera.z);
+    if (drop < .08 || range > 3) continue;
+    // Hit results arrive nearest first. Prefer a hit on the measured floor.
+    if (run.floorPlane && Math.abs(coursePosition(point, run.floorPlane).y) <= .12) return {result, pose};
+    if (!lowest || point.y < lowest.pose.transform.position.y) lowest = {result, pose};
+  }
+  if (!lowest) return null;
+  const point = lowest.pose.transform.position;
+  if (run.floorPlane && coursePosition(point, run.floorPlane).y > .12) return null;
+  // local-floor can be estimated. Apply it only to the lowest real hit so a
+  // bad estimate cannot select a table when the floor was visible below it.
+  if (floorY !== null && Math.abs(point.y-floorY) <= .15) return lowest;
+  // A deliberate close scan measures the bare floor independently.
+  return Math.hypot(camera.x-point.x, camera.y-point.y, camera.z-point.z) <= .4 ? lowest : null;
+}
+function floorIsSteady(run, hit, time) {
+  if (!hit) {
+    run.sample = null;
+    return false;
+  }
+  const {matrix, position} = hit.pose.transform;
+  const sample = run.sample;
+  const samePlane = sample && time-sample.lastSeen < 250 && Math.abs(coursePosition(position, sample.plane).y) < .035 &&
+    matrix[4]*sample.plane[4] + matrix[5]*sample.plane[5] + matrix[6]*sample.plane[6] > .997;
+  if (!samePlane) run.sample = {plane: matrix, since: time};
+  run.sample.lastSeen = time;
+  if (time-run.sample.since < 350) return false;
+  run.floorPlane = matrix;
+  return true;
+}
+async function anchorPlacement(run, placement, result) {
+  if (!result.createAnchor) return;
+  try {
+    // Start the request while the XR frame that produced this hit is still active.
+    const anchor = await result.createAnchor();
+    if (xr === run && run.placement === placement) placement.anchor = anchor;
+    else anchor.delete();
+  } catch {
+    // Anchors are optional. Keep the confirmed plane pose in local tracking space.
+  }
+}
+function clearPlacement(run) {
+  run.placement?.anchor?.delete();
+  run.placement = null;
+  run.preview = null;
+  run.sample = null;
+  run.floorPlane = null;
+  run.requestedSpot = null;
+  reset();
 }
 async function enterAR(){
   let session,gl;
   try{
     if(!navigator.xr || !await navigator.xr.isSessionSupported('immersive-ar'))
       throw Error('AR needs Android Chrome, Google Play Services for AR, and an HTTPS page. Practice works here.');
-    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['dom-overlay','hit-test'],optionalFeatures:['local-floor'],domOverlay:{root:$('xrHud')}});
-    const run={session,basis:null,candidate:null,ready:false,previous:0,holding:1.35};
+    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['dom-overlay','hit-test'],optionalFeatures:['local-floor','anchors'],domOverlay:{root:$('xrHud')}});
+    const run={session,placement:null,preview:null,sample:null,floorPlane:null,requestedSpot:null,ready:false,previous:0,holding:1.35};
     run.scale=$('courseSize').value==='compact'?compact:street;
     xr=run;reset();$('xrHud').hidden=false;
     session.addEventListener('end',()=>{
       run.source?.cancel();gl?.getExtension('WEBGL_lose_context')?.loseContext();
-      xr=null;reset();$('xrHud').hidden=true;$('enter').disabled=false;
+      clearPlacement(run);xr=null;$('xrHud').hidden=true;$('enter').disabled=false;
     },{once:true});
     gl=document.createElement('canvas').getContext('webgl',{alpha:true,xrCompatible:true});
     if(!gl)throw Error('WebGL is unavailable.');
@@ -285,46 +354,70 @@ async function enterAR(){
     const layer=new XRWebGLLayer(session,gl);session.updateRenderState({baseLayer:layer});
     const world=await session.requestReferenceSpace('local'),viewer=await session.requestReferenceSpace('viewer');
     const floorSpace=await session.requestReferenceSpace('local-floor').catch(()=>null);
-    run.source=await session.requestHitTestSource({space:viewer});
-    world.addEventListener('reset',()=>{run.basis=null;run.candidate=null;reset();});
+    run.source=await session.requestHitTestSource({space:viewer,entityTypes:['plane']});
+    world.addEventListener('reset',()=>clearPlacement(run));
     const render=cubeRenderer(gl);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
     function frame(t,f){
       session.requestAnimationFrame(frame);
       const pose=f.getViewerPose(world),dt=Math.min(.05,(t-run.previous)/1000);run.previous=t;
-      const canDisplay=Boolean(pose)&&session.visibilityState==='visible';
-      run.ready=canDisplay&&!pose.emulatedPosition;
-      run.candidate=null;
-      if(!canDisplay){clearBaseline();$('xrHint').textContent='Tracking paused. Point back at the floor.';}
-      else if(!run.basis){
-        const camera=pose.transform.position;
-        const reference=floorSpace && f.getPose(floorSpace,world);
-        const floorY=reference && !reference.emulatedPosition ? reference.transform.position.y : null;
-        const hits=f.getHitTestResults(run.source).map(result=>result.getPose(world));
-        const hit=findFloor(hits,camera,floorY);
-        run.candidate=hit ? courseBasis(hit,pose) : null;
-        // Start beneath the player. Use the detected surface only for elevation;
-        // aiming across the room must not push the whole level into the distance.
-        if(run.candidate){run.candidate[12]=camera.x;run.candidate[14]=camera.z;}
-        run.y=camera.y;
-        $('xrHint').textContent=run.candidate?'Floor found. Check the roads and tap Place crossing.':
-          'Scan the actual floor ahead. Move the phone slowly with the crosshair on the floor.';
-      }else if(run.ready){
-        const p=pose.transform.position,m=run.basis,dx=p.x-m[12],dz=p.z-m[14];
-        step({x:(dx*m[0]+dz*m[2])/run.scale.width,y:p.y-m[13],z:(dx*m[8]+dz*m[10])/run.scale.length},dt,run.scale);
-        const metres = game.state==='play' && game.count<2 ?
-          Math.hypot(dx*m[0]+dz*m[2],dx*m[8]+dz*m[10]-islandZ[game.count]*run.scale.length) : 0;
-        $('xrHint').textContent=game.hint+(metres>.28?'  ·  '+metres.toFixed(1)+' m to carrot':'');
+      const requestedSpot = run.requestedSpot;
+      run.requestedSpot = null;
+      run.preview = null;
+      run.ready = Boolean(pose) && !pose.emulatedPosition && session.visibilityState === 'visible';
+      const anchor = run.placement?.anchor;
+      if (run.ready && anchor) {
+        const tracked = f.trackedAnchors?.has(anchor) !== false && f.getPose(anchor.anchorSpace, world);
+        run.ready = Boolean(tracked) && !tracked.emulatedPosition;
+        if (run.ready) run.placement.basis = courseBasis(tracked.transform.matrix, run.placement.heading);
       }
-      if(canDisplay&&!run.ready){clearBaseline();$('xrHint').textContent='Preview only. Move the phone slowly sideways to enable position tracking.';}
+      if (!run.ready) {
+        run.sample = null;
+        if (!run.placement) run.floorPlane = null;
+        clearBaseline();
+        $('xrHint').textContent = 'Tracking paused. Move the phone slowly and point back at the floor.';
+      } else if (!run.placement) {
+        const camera = pose.transform.position;
+        const reference = floorSpace && f.getPose(floorSpace, world);
+        const floorY = reference && !reference.emulatedPosition ? reference.transform.position.y : null;
+        const hit = findFloor(f, run, world, camera, floorY);
+        const steady = floorIsSteady(run, hit, t);
+        if (steady && camera.y-hit.pose.transform.position.y < .4) {
+          $('xrHint').textContent = 'Floor measured. Raise the phone to playing height and aim at your starting spot.';
+        } else if (steady) {
+          const surface = hit.pose.transform.matrix;
+          const heading = floorHeading(surface, pose.transform.matrix);
+          run.preview = courseBasis(surface, heading);
+          run.holding = Math.max(.6, Math.min(2, coursePosition(camera, run.preview).y));
+          $('xrHint').textContent = 'Check the gold start marker is on the real floor, then tap Place crossing.';
+          // Consume the tap in an active XR frame, at the spot the player saw.
+          if (requestedSpot && Math.hypot(surface[12]-requestedSpot[12], surface[13]-requestedSpot[13],
+                                         surface[14]-requestedSpot[14]) < .12) {
+            run.placement = {basis: run.preview, heading, anchor: null};
+            anchorPlacement(run, run.placement, hit.result);
+            retry();
+          }
+        } else {
+          $('xrHint').textContent = hit ? 'Hold the crosshair steady on the floor.' :
+            'Aim at bare floor. If the marker stays hidden, scan it from about 25 cm above.';
+        }
+      } else {
+        const p = coursePosition(pose.transform.position, run.placement.basis);
+        step({x:p.x/run.scale.width, y:p.y, z:p.z/run.scale.length}, dt, run.scale);
+        const metres = game.state==='play' && game.count<2 ?
+          Math.hypot(p.x, p.z-islandZ[game.count]*run.scale.length) : 0;
+        $('xrHint').textContent=game.state==='start'?'Step onto the gold start marker.':
+          game.hint+(metres>.28?'  ·  '+metres.toFixed(1)+' m to carrot':'');
+      }
       const ended=game.state==='hit'||game.state==='won';
-      $('xrScore').textContent=info();$('cross').hidden=Boolean(run.basis);
-      $('reposition').hidden=!run.basis;
-      $('place').hidden=!!run.basis&&!ended;$('place').disabled=!run.ready||(!run.basis&&!run.candidate);
-      $('place').textContent=!run.basis?'Place crossing':game.state==='won'?'Next level':'Try again';
+      $('xrScore').textContent=info();$('cross').hidden=Boolean(run.placement);
+      $('reposition').hidden=!run.placement;
+      $('place').hidden=!!run.placement&&!ended;$('place').disabled=!run.ready||(!run.placement&&!run.preview);
+      $('place').textContent=!run.placement?'Place crossing':game.state==='won'?'Next level':'Try again';
       gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-      if(!canDisplay||!(run.basis||run.candidate))return;
+      const basis = run.placement?.basis || run.preview;
+      if(!run.ready || !basis)return;
       for(const v of pose.views){const vp=layer.getViewport(v);gl.viewport(vp.x,vp.y,vp.width,vp.height);
-        render(v,run.basis||run.candidate,run.holding,run.scale);}
+        render(v,basis,run.holding,run.scale);}
     }
     session.requestAnimationFrame(frame);
   }catch(e){
@@ -334,11 +427,10 @@ async function enterAR(){
 }
 $('enter').onclick=()=>{if(!xr){enableSound();$('enter').disabled=true;enterAR();}};
 $('leave').onclick=()=>xr?.session.end();
-$('reposition').onclick=()=>{if(xr){xr.basis=null;xr.candidate=null;reset();}};
+$('reposition').onclick=()=>{if(xr)clearPlacement(xr);};
 $('place').onclick=()=>{
   if(!xr?.ready)return;
-  if(!xr.basis&&xr.candidate){
-    xr.basis=xr.candidate;xr.holding=Math.max(.6,Math.min(2,xr.y-xr.basis[13]));retry();
-  }else if(['hit','won'].includes(game.state))retry();
+  if (!xr.placement) xr.requestedSpot = xr.preview;
+  else if (['hit','won'].includes(game.state)) retry();
 };
 </script></html>
