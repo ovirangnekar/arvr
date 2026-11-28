@@ -1,51 +1,78 @@
-# Carrot Crossing
+# Lantern Run
 
-## Play in a browser
+Mica is a cobalt jerboa with amber ears and a lantern-tipped tail. Walk the crossing at eye level. Dodge taxis and delivery trucks, keep your feet over drifting logs, duck under the hanging lantern or pass beside it, and collect spinning coins. Your score is the furthest logical lane reached plus coins. One contact with traffic, the lantern, open water or the boundary ends the run.
 
-Open **index.html** in Chrome and choose **Practice in 3D**. It runs offline with a keyboard or the on-screen buttons. Walk beneath a floating carrot, hold still for half a second, then hop. Collect both carrots to play a faster round.
+## Play
 
-For first-person AR, serve the same file over HTTPS and open it directly in Android Chrome with Google Play Services for AR installed. Choose **Play in AR** facing a clear path. Street mode uses an 8 m route and compact mode uses a 3.2 m route.
+The public web entry point is index.html at the repository root. No account, API key, Unity installation, compilation or asset download step is required. The page imports Three.js 0.180.0 from jsDelivr. All original meshes, textures, signs and sounds are generated locally.
 
-Aim at a recognizable spot on the bare floor, such as a tile seam. Hold briefly until the gold start marker appears on that spot, then tap **Place crossing**. If the marker stays hidden, move the phone slowly sideways while aiming at a textured patch of floor. Take a step sideways to check the marker stays on the seam. Use **Reposition** to scan another spot.
+**Desktop.** With a current Node installation, run the following from the project folder. Open http://localhost:8080. Use Start run, WASD or arrow keys to walk, drag to look, Space to hop, Shift to duck, V to toggle orbit and R to retry. Touch controls are available in mobile practice. V puts Mica in the main view.
 
-Step onto the marker to begin. Wait for gaps, walk beneath each floating carrot, and lift the phone about 13 cm when prompted. After a hit or a win, walk back to the start.
+```sh
+npm start
+npm test
+```
 
-To host using GitHub Pages, choose **Settings → Pages → Deploy from a branch → main → / (root)** and open the site URL GitHub reports. The web game uses JavaScript, WebGL and WebXR. All browser code lives in index.html, with no packages or build step.
+**Android Chrome / Quest Browser.** Open the HTTPS page directly. Enter AR. Aim slightly down at a textured floor and move sideways until the amber reticle settles. Confirm with Place start, a screen action, or the controller select trigger. Stand at the reticle, face the route and start. The selected height is used as the floor throughout that run. The shadow marks, traffic, river, logs and coins are virtual. The safe islands show the real camera backdrop.
 
-## Unity edition
+Allow about **4.8 metres forward plus turning room** between the first and last safe lanes. The traffic scenery extends sideways. You can play along the centre of the course and sidestep the lantern gate. Turn around at each end for a fresh leg and faster traffic. On a log, physically move sideways with the log; the spectator animal follows your tracked position. Practice carries keyboard riders with the log. The tap/trigger hop is an alternative to physically hopping. Both modes support crouching. Retry resets the score immediately; in AR it waits for the player to return to the start.
 
+**Local HTTPS.** HTTP localhost is sufficient on the development computer. To serve to a phone on your LAN, use a certificate and key trusted by the phone for the server hostname.
 
-A first-person Android AR crossing game for a short, clear indoor space. Place two virtual roads on the floor, wait for gaps in opposing traffic, and pick up the carrots on the central pedestrian island and far footpath. A small hop or a deliberate phone lift collects a carrot. Complete a round to unlock faster traffic on the same course.
+```sh
+TLS_CERT=cert.pem TLS_KEY=key.pem PORT=8443 node server.js
+```
 
-## Play on a laptop
+## Implementation
 
-1. In Unity Hub install **Unity 2022.3.62f1**. Add this repository as an existing project. Allow Package Manager to finish importing.
-2. Open **Assets/Scenes/Crossing.unity** and press **Play**. The scene constructs its geometry and camera when the game starts.
-3. Walk with **WASD** or **arrow keys**. Stop on an orange square until the HUD asks you to hop, then press **Space**. A car hit ends the round. Click **Try again** or **Next level**, then walk back to the starting path while traffic is frozen.
-
-## Install on the Galaxy M22
-
-1. Add **Android Build Support**, **Android SDK & NDK Tools**, and **OpenJDK** to the same editor installation in Unity Hub. On the phone install or update **Google Play Services for AR**.
-2. In Unity select **File > Build Settings > Android > Switch Platform**. Open **Project Settings > XR Plug-in Management**, select the Android tab, enable **ARCore**, and leave **Initialize XR on Startup** enabled. Use the built-in render pipeline and the legacy Input Manager (or Both) for this project.
-3. Select **Carrot Crossing > Build Android APK**. The build script sets ARM64, IL2CPP, OpenGL ES 3, and landscape orientation. Copy **Builds/CarrotCrossing.apk** to the phone to install, or enable USB debugging and run `adb install -r Builds/CarrotCrossing.apk` on a connected laptop.
-4. Grant camera permission. Face along a clear indoor play area with at least **3.2 m ahead of the start**, plus room around the edges. Slowly scan a textured floor. Aim the crosshair at your starting spot and tap **Place crossing**. Step onto the first green path to begin.
-5. Walk across the first road when clear. Stand over the orange marker for half a second, then lift the phone about **13 cm** or hop gently while holding it steady. Repeat on the far path. The game measures phone height, so a standing lift works too. Use a clear room and keep the roads virtual.
-6. If tracking is interrupted, traffic and pickup checks pause. Point the camera back at the course. Restart the app to place a new course.
-
-## How the code fits together
-
-| File | Responsibility |
+| File | Purpose |
 | --- | --- |
-| Assets/Scripts/CrossingGame.cs | Creates the AR session or keyboard simulator, anchors the course to a detected horizontal surface, and converts the player position into course coordinates. |
-| Assets/Scripts/CrossingCourse.cs | Builds the roads, cars and carrots from original coloured primitives. Moves cars in opposite directions using metres per second. |
-| Assets/Scripts/CrossingRound.cs | Handles collisions on the floor, standing-height calibration, one-time pickups, retries and difficulty. |
-| Assets/Editor/AndroidBuild.cs | Checks the Android loader and builds the playable scene into an APK. |
+| index.html | Responsive shell, controls, pinned Three.js import map |
+| src/main.js | XR session lifecycle, fixed-step input, spectator render, in-world menus, pooling orchestration |
+| src/ar/floor.js | Hit-test and detected-plane matching, semantic rejection, local-floor ray fallback, placement lock |
+| src/game/rules.js | Head capsule, deterministic traffic and river lanes, log support, coins, death, score, return crossings |
+| src/game/art.js | Instanced voxel geometry, procedural pixel textures, original jerboa, projected contact shadows, sign bitmaps, particles, desktop room |
+| src/audio/synth.js | Eight reusable oscillator voices, spatial panners, listener, melody and event tones |
+| server.js | Static localhost or TLS development server |
+| tests/rules.test.js | Six deterministic regression tests |
 
-The small ground marker helps locate a carrot when it is overhead and outside the camera frame. A car collision uses a circle for the player's footprint and a rectangle for the vehicle. This keeps collisions consistent across different phone holding heights. Traffic speed starts at 0.85 m/s, increases by 0.2 m/s per completed level and caps at 1.85 m/s.
+**Rendering and performance.** The main camera renders live. A separate 240 × 150 render target shows the avatar from a simulated spectator camera at up to about 12 Hz. All hazard meshes reuse instanced buffers. The simulation runs at 72 fixed steps per second, with bounded catch-up. The game requests a 72 Hz XR display mode when advertised. Debug overlays, UI changes, browser XR poses and Three.js internals may allocate. A steady 72 rendered FPS and zero heap allocations have not been established on a physical device.
 
-## Quick playtest
+The depth request enables Three.js's GPU depth-occlusion pass when the runtime supplies compatible GPU depth. Without it the game still plays. Safe islands use an alpha-clear framebuffer and local contact-shadow footprints, without an opaque floor mesh. Select **?debug** in the URL to see the floor-aligned grid, player capsule, collision volumes, depth status and measured FPS. The practice room only renders outside XR.
 
-- Wait on the starting path and let a car pass. Walking into the next car should end the round.
-- Stand on the central island without lifting. After the prompt changes, lift once. The counter should show 1/2, including if you lift again on that island.
-- Collect the far carrot. Start the next level and walk back to the starting path. The carrot counter should reset and traffic should run faster.
-- On Android, interrupt tracking on an island. When tracking returns, the pickup should require a fresh steady baseline.
+## Short test plan
+
+1. Load in Chrome, start, walk, orbit, hop, crouch, mute and retry. Check the browser console.
+2. Run npm test. It covers vehicle contact, river gaps, riding drift, coin de-duplication, gate height, 100 return legs and jump gravity.
+3. On a device, scan a floor next to a table. Confirm on the floor, walk around the reticle, and verify that roads stay put and bare islands show the real floor. Interrupt tracking and resume.
+4. Walk onto a river gap, retry on a log, then collect a coin and finish a leg. Turn physically as directed. Check score, sound direction, feedback and spectator motion.
+5. Place a real chair between the camera and a virtual object. Check debug depth status and occlusion on hardware that exposes GPU depth. Record sustained FPS, heat and tracking for a five-minute run in both Android Chrome and Quest Browser.
+
+## Five things most likely to break on a real device
+
+1. A glossy or textureless floor supplies few reliable hits. Change the viewing angle or scan a textured patch. The fallback reticle uses the runtime's local-floor estimate when available.
+2. A table may resemble the floor when semantic labels and reliable floor height are unavailable. Confirm reticle elevation visually; exit and place again if necessary.
+3. GPU depth and controller vibration depend on hardware, permissions and browser implementation. Look at the depth status and compare behind-chair occlusion.
+4. Walking-height calibration, tracking drift, or a reference-space reset can change reach and clearance. The game pauses on missing tracking and requests placement again after a space reset.
+5. A 72 Hz simulation can exceed the phone's render budget under thermal load. Compare frame rate with debug off and on; try a shorter session before a live demo.
+
+## Design decisions
+
+- The game uses alternating outward and return crossings. Four lane advances per leg allow an unbounded score inside a bounded room.
+- First person uses the real viewer position. The inset is an avatar reconstruction; no second camera or bystander recording is needed.
+- Only the road and river occupy floor area in AR. A thin contact-shadow projection makes cars, coins and Mica read against the real surface.
+- The simulation uses short synthesized notes and pooled particles for feedback. The scoreboard and reference-space grid are supplementary aids.
+- The optional XR features are detected per session. Hardware measurements on the Galaxy M22 and Quest are outstanding.
+
+## What I would build next
+
+1. Record five-minute frame-time traces on the M22 and Quest.
+2. Size the crossing from the measured room boundary.
+3. Add a seated reach-and-hop control scheme.
+4. Tune log gaps from first-time player recordings.
+5. Crossfade directional engine noise as trucks approach.
+6. Add a night-market lane set with illuminated hazard markings.
+7. Teach ducking with an optional practice gate.
+8. Use a daily seed and a local best-score ghost.
+9. Adapt spectator resolution to measured GPU load.
+10. Add a co-located second-device spectator view.
