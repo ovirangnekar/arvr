@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Run · WebXR floor check</title>
+<style>
+body{font:18px system-ui;background:#272336;color:#fff1d8;margin:0;padding:24px;max-width:36em}
+button{padding:12px;background:#ffc15c;color:#231d30;border:0;border-radius:6px;font:700 16px system-ui}
+#overlay{position:fixed;inset:0;pointer-events:none;padding:16px}
+#overlay:fullscreen{background:transparent}
+#panel{width:fit-content;max-width:100%;background:#221c30e8;border-radius:8px;padding:12px}
+#panel p{margin:0 0 10px}#panel button{pointer-events:auto}
+</style>
+<h1>WebXR floor check</h1>
+<p>Aim at a tile seam and slowly move the phone sideways. Tap <b>Pin spot</b> when the ring touches the floor, then step sideways to check that it stays there.</p>
+<button id="enter">Enter AR</button>
+<p id="message" role="status"></p>
+<section id="overlay" hidden><div id="panel">
+<p id="info" role="status">Scanning…</p>
+<button id="pin" disabled>Pin spot</button> <button id="exit">Exit AR</button>
+</div></section>
+<script type="module">
+const $ = id => document.getElementById(id);
+let session, latest, pinned;
+
+function renderer(gl) {
+  function compile(type, code) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, code);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    return shader;
+  }
+  const program = gl.createProgram();
+  gl.attachShader(program, compile(gl.VERTEX_SHADER, `
+    attribute vec2 vertex;
+    uniform mat4 projection, view, surface;
+    void main() { gl_Position = projection * view * surface * vec4(vertex.x,.004,vertex.y,1.); }
+  `));
+  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, `
+    precision mediump float;
+    uniform vec3 color;
+    void main() { gl_FragColor = vec4(color,1.); }
+  `));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const vertices = new Float32Array(66 * 2);
+  for (let i = 0; i <= 32; i++) {
+    const angle = i / 32 * 2 * Math.PI;
+    vertices.set([Math.cos(angle)*.13,Math.sin(angle)*.13,Math.cos(angle)*.16,Math.sin(angle)*.16],i*4);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+  const vertex = gl.getAttribLocation(program, 'vertex');
+  gl.enableVertexAttribArray(vertex);
+  gl.vertexAttribPointer(vertex, 2, gl.FLOAT, false, 0, 0);
+  const uniforms = Object.fromEntries(['projection','view','surface','color'].map(name => [name,gl.getUniformLocation(program,name)]));
+  return (view, matrix, horizontal) => {
+    gl.uniformMatrix4fv(uniforms.projection,false,view.projectionMatrix);
+    gl.uniformMatrix4fv(uniforms.view,false,view.transform.inverse.matrix);
+    gl.uniformMatrix4fv(uniforms.surface,false,matrix);
+    gl.uniform3f(uniforms.color, horizontal ? .3 : 1, horizontal ? 1 : .55,.12);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,66);
+  };
+}
+
+$('pin').onclick = () => {
+  pinned = pinned ? null : latest && new Float32Array(latest);
+  $('pin').textContent = pinned ? 'Unpin spot' : 'Pin spot';
+};
+$('exit').onclick = () => session?.end();
+$('enter').onclick = async () => {
+  $('enter').disabled = true;
+  $('message').textContent = '';
+  let source, gl;
+  try {
+    if (!navigator.xr || !await navigator.xr.isSessionSupported('immersive-ar'))
+      throw Error('Immersive AR is unavailable. Open this HTTPS link in Android Chrome with Google Play Services for AR.');
+    const active = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['hit-test','dom-overlay'], domOverlay: {root: $('overlay')}
+    });
+    session = active;
+    active.addEventListener('end', () => {
+      source?.cancel();
+      session = latest = pinned = null;
+      $('overlay').hidden = true;
+      $('enter').disabled = false;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    }, {once:true});
+    $('overlay').hidden = false;
+    $('pin').textContent = 'Pin spot';
+    $('pin').disabled = true;
+    $('info').textContent = 'Starting surface tracking…';
+    gl = document.createElement('canvas').getContext('webgl', {alpha:true,xrCompatible:true});
+    if (!gl) throw Error('WebGL is unavailable.');
+    await gl.makeXRCompatible();
+    const layer = new XRWebGLLayer(active, gl);
+    active.updateRenderState({baseLayer:layer});
+    const world = await active.requestReferenceSpace('local');
+    const viewer = await active.requestReferenceSpace('viewer');
+    // Same viewer ray and local-space hit pose as the codelab. Show the
+    // first raw result so the game's floor filters cannot hide it.
+    source = await active.requestHitTestSource({space:viewer});
+    const draw = renderer(gl);
+    let nextUpdate = 0;
+    world.addEventListener('reset', () => {pinned = latest = null; $('pin').textContent = 'Pin spot';});
+    function frame(time, xrFrame) {
+      active.requestAnimationFrame(frame);
+      const pose = xrFrame.getViewerPose(world);
+      const hits = pose ? xrFrame.getHitTestResults(source) : [];
+      latest = hits[0]?.getPose(world)?.transform.matrix ?? null;
+      const matrix = pinned || latest;
+      const horizontal = matrix?.[5] >= .96;
+      if (time >= nextUpdate) {
+        nextUpdate = time + 150;
+        $('info').textContent = !pose ? 'Waiting for camera tracking' : pinned ?
+          'Pinned · move sideways to test tracking' : latest ?
+          (horizontal ? 'Horizontal surface' : 'Tilted or vertical surface') + ' · ' +
+          (pose.transform.position.y-latest[13]).toFixed(2) + ' m below camera' : 'No surface hits yet';
+        $('pin').disabled = !matrix;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+      gl.clearColor(0,0,0,0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (pose && matrix) for (const view of pose.views) {
+        const vp = layer.getViewport(view);
+        gl.viewport(vp.x,vp.y,vp.width,vp.height);
+        draw(view,matrix,horizontal);
+      }
+    }
+    active.requestAnimationFrame(frame);
+  } catch (error) {
+    if (session) await session.end().catch(()=>{});
+    $('message').textContent = error.message;
+    $('enter').disabled = false;
+  }
+};
+</script>
+</html>
