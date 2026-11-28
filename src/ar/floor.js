@@ -71,7 +71,9 @@ export class Floor {
     this.label='Checking surface…';if(this.samples<6)return;
     y=this.lastY;this.label='Measured surface · confirm ring touches your floor';
     forward.set(m[8],m[9],m[10]).projectOnPlane(normal);
-    if(forward.lengthSq()<.015)return;
+    // Looking straight down leaves almost no horizontal camera-back direction.
+    // The bottom of the screen still gives the course a horizontal back axis.
+    if(forward.lengthSq()<.015)forward.set(-m[4],-m[5],-m[6]).projectOnPlane(normal);
     forward.normalize();right.crossVectors(normal,forward).normalize();
     this.matrix.makeBasis(right,normal,forward).setPosition(x,y,z);this.valid=true;
   }
