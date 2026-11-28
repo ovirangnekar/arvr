@@ -31,7 +31,7 @@ const vec=new T.Vector3(),eye=new T.Vector3(),local=new T.Vector3(),worldQuat=ne
 const previous=new T.Vector3(),inputHead=new T.Vector3(),sample=new T.Vector3(),headingVector=new T.Vector3();
 const keys=new Set();let yaw=0,pitch=-.14,orbit=false,session=null,placing=false,waiting=false,tracked=true;
 let bank=0,last=0,lastPip=-1,stableFrames=0,fps=0,fpsTime=0,uiAt=0,drag=null,xrHeading=0;
-let menuKey='',wasXR=false,armStart=false;
+let menuKey='',wasXR=false,armStart=false,placeRequested=false;
 const trackingSign=board(240,56);trackingSign.scale.setScalar(.55);scene.add(trackingSign);trackingSign.visible=false;let trackingText='';
 function resize(){
   if(session)return;const w=$('stage').clientWidth,h=Math.max(1,$('stage').clientHeight);
@@ -49,15 +49,16 @@ function intro(){
 intro();
 function retry(){
   game.reset();bank=0;orbit=false;art.popTime=0;for(const p of art.particles)p.life=0;
-  if(session){waiting=true;armStart=true;reticle.matrix.copy(root.matrix);reticle.matrixWorldNeedsUpdate=true;reticle.visible=true;showMenu('TRY AGAIN','RETURN TO START');}
+  if(session){waiting=true;armStart=true;showMenu('TRY AGAIN','RETURN TO START');}
   else {yaw=0;pitch=-.14;game.begin();showMenu('','');}
 }
 function action(){
   audio.unlock();
+  if(session && (!wasXR || !tracked))return;
   if(session && placing){
-    if(!tracked||!floor.lock())return;
-    root.matrix.copy(floor.matrix);root.matrixWorldNeedsUpdate=true;root.updateMatrixWorld(true);
-    placing=false;root.visible=true;reticle.visible=true;waiting=true;armStart=false;intro();return;
+    // DOM clicks and controller selects can arrive between XR animation frames.
+    placeRequested=floor.valid;
+    return;
   }
   if(game.phase==='dead'){retry();return;}
   if(waiting)return;
@@ -87,27 +88,51 @@ canvas.onpointermove=e=>{if(!drag||session)return;yaw-=(e.clientX-drag.x)*.006;p
 canvas.onlostpointercapture=()=>drag=null;
 $('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button'))e.preventDefault();});
 function recalibrate(){
-  floor.samples=0;floor.locked=false;floor.valid=false;placing=true;waiting=false;root.visible=false;
-  game.reset();bank=0;reticle.visible=false;
+  floor.reset();placing=true;waiting=false;placeRequested=false;tracked=false;
+  game.reset();bank=0;root.visible=false;reticle.visible=false;pip.visible=false;
+  $('rescan').hidden=false;$('action').disabled=true;
+}
+function onSpaceReset(event){
+  tracked=false;bank=0;placeRequested=false;
+  if(!floor.preserveOnReset(event.transform))recalibrate();
+}
+function onVisibilityChange(){
+  if(session?.visibilityState==='visible')return;
+  // A hidden session may stop sending frames before the frame loop sees the loss.
+  tracked=false;bank=0;placeRequested=false;
+  if(placing)floor.invalidate('AR session paused.');
+}
+function pauseTracking(message){
+  tracked=false;bank=0;placeRequested=false;
+  if(placing)floor.invalidate(message);
+  root.visible=false;reticle.visible=false;pip.visible=false;trackingSign.visible=false;
+  $('hint').textContent=message;$('action').disabled=true;
+  if(debug)$('debug').textContent=message;
+  renderer.clear();
 }
 $('enter').onclick=async()=>{
   if(session)return;audio.unlock();$('enter').disabled=true;$('status').textContent='';
   try{
     if(!navigator.xr)throw Error('WebXR unavailable. Desktop practice is ready.');
     const s=await navigator.xr.requestSession('immersive-ar',{
-      requiredFeatures:['local'],optionalFeatures:['hit-test','plane-detection','local-floor','depth-sensing','dom-overlay'],
+      requiredFeatures:['local'],optionalFeatures:['hit-test','plane-detection','anchors','depth-sensing','dom-overlay'],
       depthSensing:{usagePreference:['gpu-optimized'],dataFormatPreference:['float32','luminance-alpha']},domOverlay:{root:$('overlay')}
     });
     session=s;s.addEventListener('end',endAR,{once:true});s.addEventListener('select',action);
+    s.addEventListener('visibilitychange',onVisibilityChange);
     const ref=await s.requestReferenceSpace('local');
-    await floor.setup(s,ref);await renderer.xr.setSession(s);renderer.xr.setReferenceSpace(ref);
-    ref.addEventListener('reset',recalibrate);
+    if(session!==s)return;
+    floor.setup(s,ref);await renderer.xr.setSession(s);
+    if(session!==s)return;
+    renderer.xr.setReferenceSpace(ref);ref.addEventListener('reset',onSpaceReset);
     if(s.supportedFrameRates?.includes(72))s.updateTargetFrameRate(72).catch(()=>{});
     studio.visible=false;root.matrixAutoUpdate=false;scene.background=null;camera.position.set(0,0,0);camera.rotation.set(0,0,0);
     recalibrate();$('exit').hidden=false;wasXR=true;
   }catch(e){if(session)await session.end().catch(()=>{});$('status').textContent=e.message;$('enter').disabled=false;}
 };
 function endAR(){
+  session?.removeEventListener('visibilitychange',onVisibilityChange);
+  floor.space?.removeEventListener('reset',onSpaceReset);placeRequested=false;
   floor.dispose();session=null;placing=false;waiting=false;wasXR=false;tracked=true;studio.visible=true;
   root.matrixAutoUpdate=true;root.matrix.identity();root.visible=true;root.updateMatrixWorld(true);
   reticle.visible=false;trackingSign.visible=false;$('rescan').hidden=true;$('exit').hidden=true;$('enter').disabled=false;game.reset();intro();resize();
@@ -151,23 +176,31 @@ function frame(ms,frameXR){
   if(session && (!wasXR||!frameXR))return;
   if(session){
     const pose=frameXR.getViewerPose(floor.space);
-    const ok=Boolean(pose&&!pose.emulatedPosition&&session.visibilityState==='visible');
-    if(!ok){tracked=false;bank=0;reticle.visible=false;$('hint').textContent='Tracking paused. Look at the floor.';return;}
+    if(session.visibilityState!=='visible'){pauseTracking('AR session paused.');return;}
+    if(!pose||pose.emulatedPosition){pauseTracking('Waiting for camera position. Slowly scan a tile seam.');return;}
     const p=pose.transform.position;eye.set(p.x,p.y,p.z);
-    if(placing){floor.update(frameXR,pose);reticle.visible=floor.valid;if(floor.valid){reticle.matrix.copy(floor.matrix);reticle.matrixWorldNeedsUpdate=true;}}
-    else{
+    if(placing){
+      floor.scan(frameXR,pose,placeRequested);placeRequested=false;
+      if(floor.locked){placing=false;waiting=true;armStart=false;intro();}
+    }
+    if(!placing){
+      if(!floor.updateLock(frameXR)){pauseTracking(floor.label);return;}
+      // One room-space transform drives the course, collisions and the start ring.
+      root.visible=true;root.matrix.copy(floor.matrix);root.matrixWorldNeedsUpdate=true;
       inputHead.copy(eye);root.worldToLocal(inputHead);
       if(!tracked)previous.copy(inputHead);
       if(waiting && Math.hypot(inputHead.x,inputHead.z)<.55){
-        waiting=false;reticle.visible=false;game.height=inputHead.y;previous.copy(inputHead);
+        waiting=false;game.height=inputHead.y;previous.copy(inputHead);
         if(armStart){game.begin();showMenu('','');}
       }
       headingVector.set(-pose.transform.matrix[8],-pose.transform.matrix[9],-pose.transform.matrix[10]);
       root.getWorldQuaternion(worldQuat);headingVector.applyQuaternion(worldQuat.invert());xrHeading=Math.atan2(headingVector.x,-headingVector.z);
     }
+    reticle.visible=!placing||floor.valid;
+    if(reticle.visible){reticle.matrix.copy(floor.matrix);reticle.matrixWorldNeedsUpdate=true;}
     tracked=true;
-    trackingSign.visible=placing;
-    if(placing){
+    trackingSign.visible=placing&&!session.domOverlayState;
+    if(trackingSign.visible){
       const text=floor.valid?'SELECT TO PLACE':'SCAN THE FLOOR';
       if(text!==trackingText){trackingSign.userData.write(text);trackingText=text;}
       trackingSign.quaternion.copy(pose.transform.orientation);
@@ -214,12 +247,12 @@ function frame(ms,frameXR){
   renderer.render(scene,camera);
   stableFrames++;fpsTime+=frameSeconds;if(fpsTime>=.5){fps=Math.round(stableFrames/fpsTime);stableFrames=0;fpsTime=0;}
   if(ms>=uiAt){
-    uiAt=ms+180;$('rescan').hidden=!session||placing;$('hud').textContent='Lane '+game.furthest+'  ·  Coins '+game.coins+'  ·  Score '+game.score;
+    uiAt=ms+180;$('rescan').hidden=!session;$('hud').textContent='Lane '+game.furthest+'  ·  Coins '+game.coins+'  ·  Score '+game.score;
     $('hint').textContent=placing?floor.label:
       waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'?game.message:game.phase==='start'?'Mica the lantern jerboa':game.leg%2?'Return crossing · follow the logs':'Cross the traffic · ride the logs';
     $('action').textContent=placing?'Place start':game.phase==='dead'?'Retry':game.phase==='start'?'Start run':'Hop';
     $('action').disabled=(placing&&!floor.valid)||waiting;
-    if(debug){$('debug').hidden=false;$('debug').textContent=fps+' FPS · 72 Hz physics\n'+(session?floor.label:'Simulator')+' · '+(renderer.xr.hasDepthSensing()?'depth active':'no depth');}
+    if(debug){$('debug').hidden=false;$('debug').textContent=fps+' FPS · 72 Hz physics\n'+(session?floor.diagnostic:'Simulator')+' · '+(renderer.xr.hasDepthSensing()?'depth active':'no depth');}
   }
 }
 const axis=new T.Vector3(0,1,0);

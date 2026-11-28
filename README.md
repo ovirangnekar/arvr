@@ -4,16 +4,17 @@ Mica is a cobalt jerboa with amber ears and a lantern-tipped tail. Walk the cros
 
 ## Play
 
-The public web entry point is index.html at the repository root. No account, API key, Unity installation, compilation or asset download step is required. The page imports Three.js 0.180.0 from jsDelivr. All original meshes, textures, signs and sounds are generated locally.
+Open the bundled `play.html` on the phone. It contains the game and Three.js 0.180.0. The modular `index.html` entry point loads the same game from `src/main.js` and imports Three.js from jsDelivr. Both run over HTTPS. All original meshes, textures, signs and sounds are generated locally.
 
 **Desktop.** With a current Node installation, run the following from the project folder. Open http://localhost:8080. Use Start run, WASD or arrow keys to walk, drag to look, Space to hop, Shift to duck, V to toggle orbit and R to retry. Touch controls are available in mobile practice. V puts Mica in the main view.
 
 ```sh
 npm start
-npm test
 ```
 
-**Android Chrome / Quest Browser.** Open the HTTPS page directly. Enter AR. Aim slightly down at a textured floor and move sideways until the amber reticle settles. Confirm with Place start, a screen action, or the controller select trigger. Stand at the reticle, face the route and start. The selected height is used as the floor throughout that run. The shadow marks, traffic, river, logs and coins are virtual. The safe islands show the real camera backdrop.
+**Android Chrome / Quest Browser.** Hold the device over a recognizable spot on bare floor and select **Enter AR**. On the first tracked frame the game captures the device position and casts straight down along gravity. Slowly move the device sideways while keeping the patch in view. The ray keeps checking the original spot as the room is mapped. **Rescan floor** takes a fresh starting position.
+
+When the amber ring touches the intended floor, face along the course and confirm with **Place start** or controller select. The course and start ring share one transform for the session. Step sideways and look back at the same floor mark before starting the run. With `?debug`, **Floor locked to XR anchor** means the runtime is tracking the placement. **Floor locked in room coordinates** means the game is holding the measured pose in local space. Tracking quality limits physical accuracy in both modes.
 
 Allow about **4.8 metres forward plus turning room** between the first and last safe lanes. The traffic scenery extends sideways. You can play along the centre of the course and sidestep the lantern gate. Turn around at each end for a fresh leg and faster traffic. On a log, physically move sideways with the log; the spectator animal follows your tracked position. Practice carries keyboard riders with the log. The tap/trigger hop is an alternative to physically hopping. Both modes support crouching. Retry resets the score immediately; in AR it waits for the player to return to the start.
 
@@ -29,12 +30,16 @@ TLS_CERT=cert.pem TLS_KEY=key.pem PORT=8443 node server.js
 | --- | --- |
 | index.html | Responsive shell, controls, pinned Three.js import map |
 | src/main.js | XR session lifecycle, fixed-step input, spectator render, in-world menus, pooling orchestration |
-| src/ar/floor.js | Hit-test and detected-plane matching, semantic rejection, measured floor polygon fallback, placement lock |
+| src/ar/surfaces.js | Intersects the vertical ray with measured polygons and checks the nearest surface against native plane hits |
+| src/ar/floor.js | Captures the scan origin, validates measurements, owns the course anchor and handles tracking resets |
 | src/game/rules.js | Head capsule, deterministic traffic and river lanes, log support, coins, death, score, return crossings |
 | src/game/art.js | Instanced voxel geometry, procedural pixel textures, original jerboa, projected contact shadows, sign bitmaps, particles, desktop room |
 | src/audio/synth.js | Eight reusable oscillator voices, spatial panners, listener, melody and event tones |
 | server.js | Static localhost or TLS development server |
 | tests/rules.test.js | Six deterministic regression tests |
+| tests/floor.test.js | Simulated XR frames for floor measurement, occlusion, placement and tracking recovery |
+
+After editing the web source, run `npm ci` once in the repository, then `npm test` and `npm run build:play`. Commit the regenerated `play.html` with the source changes. The phone opens the committed page directly.
 
 **Rendering and performance.** The main camera renders live. A separate 240 × 150 render target shows the avatar from a simulated spectator camera at up to about 12 Hz. All hazard meshes reuse instanced buffers. The simulation runs at 72 fixed steps per second, with bounded catch-up. The game requests a 72 Hz XR display mode when advertised. Debug overlays, UI changes, browser XR poses and Three.js internals may allocate. A steady 72 rendered FPS and zero heap allocations have not been established on a physical device.
 
@@ -50,10 +55,10 @@ The depth request enables Three.js's GPU depth-occlusion pass when the runtime s
 
 ## Five things most likely to break on a real device
 
-1. A glossy or textureless floor supplies few reliable hits. Change the viewing angle or scan a textured patch. Placement waits for six consistent measured samples. A labelled floor polygon can supply the surface if hit testing misses. Use Rescan floor to replace the course.
-2. A table may resemble the floor when semantic labels are unavailable. Confirm reticle elevation visually; exit and place again if necessary.
+1. A glossy or textureless floor can supply too few hits. Look at a seam or a printed page lying flat at the scan spot and move slowly. Placement waits for six consecutive surface measurements. A detected plane can supply the intersection only inside its measured boundary.
+2. A labelled tabletop or two distinct, ambiguous heights block placement. A single unlabelled horizontal surface can still be a table. Confirm the ring visually over bare floor or use **Rescan floor**.
 3. GPU depth and controller vibration depend on hardware, permissions and browser implementation. Look at the depth status and compare behind-chair occlusion.
-4. Walking-height calibration, tracking drift, or a reference-space reset can change reach and clearance. The game pauses on missing tracking and requests placement again after a space reset.
+4. The game pauses when it loses the camera or native anchor pose. On a reference-space reset it recovers from the same anchor or the supplied coordinate transform. If both are unavailable, it requests a new placement.
 5. A 72 Hz simulation can exceed the phone's render budget under thermal load. Compare frame rate with debug off and on; try a shorter session before a live demo.
 
 ## Design decisions

@@ -1,82 +1,197 @@
-import * as T from 'three';
-const up=new T.Vector3(0,1,0),normal=new T.Vector3(),forward=new T.Vector3(),right=new T.Vector3();
-const planeMatrix=new T.Matrix4(),inverse=new T.Matrix4(),point=new T.Vector3();
-// Boundary points are in plane space. The ray hit must land inside the polygon.
-function contains(polygon,x,z){
-  let inside=false;
-  for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
-    const a=polygon[i],b=polygon[j];
-    if((a.z>z)!==(b.z>z) && x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x)inside=!inside;
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { measureBelow } from './surfaces.js';
+
+const DOWN = { x: 0, y: -1, z: 0, w: 0 };
+const back = new Vector3(), right = new Vector3();
+const REQUIRED_SAMPLES = 6;
+const FIXED = 'Floor locked in room coordinates';
+
+function cancelSource(source) {
+  try { source?.cancel(); }
+  catch (error) {
+    // The session may have ended while a hit-test subscription was pending.
+    if (error.name !== 'InvalidStateError') throw error;
   }
-  return inside;
 }
+
 export class Floor {
-  constructor(){this.matrix=new T.Matrix4();this.valid=false;this.locked=false;this.label='Scan the floor';}
-  async setup(session,space){
-    this.samples=0;this.lastY=NaN;this.space=space;this.locked=false;this.valid=false;this.source=null;
-
-    const viewer=await session.requestReferenceSpace('viewer');
-    try{this.source=await session.requestHitTestSource({space:viewer});}catch{}
-    this.label='Point down at the floor';
-    if(!this.source&&!session.enabledFeatures?.includes('plane-detection'))throw Error('Measured surface tracking is unavailable in this browser. Open Android Chrome in handheld mode.');
+  constructor() {
+    this.matrix = new Matrix4();
+    this.firstNormal = new Vector3();
+    this.reset();
   }
-  update(frame,pose){
-    if(this.locked)return;
-    this.valid=false;this.label="Scan a tile seam or a printed page on the floor";
-    const camera=pose.transform.position,m=pose.transform.matrix;
 
-    const hits=this.source && frame.getHitTestResults(this.source);
-    let hit=null, measuredPlane=null;
-    if(hits)for(const result of hits){
-      const p=result.getPose(this.space);if(!p || p.emulatedPosition)continue;
-      const pos=p.transform.position;
-      if(p.transform.matrix[5]<.96 || camera.y-pos.y<.08 || Math.hypot(camera.x-pos.x,camera.z-pos.z)>3)continue;
-      // local-floor may be estimated at the wrong elevation on handheld AR.
-      // Explicit plane labels and visual confirmation take precedence.
-      let reject=false,match=null;
-      if(frame.detectedPlanes)for(const plane of frame.detectedPlanes){
-        const pp=frame.getPose(plane.planeSpace,this.space);if(!pp)continue;
-        planeMatrix.fromArray(pp.transform.matrix);point.set(pos.x,pos.y,pos.z).applyMatrix4(inverse.copy(planeMatrix).invert());
-        if(Math.abs(point.y)>.06 || !contains(plane.polygon,point.x,point.z))continue;
-        if(plane.semanticLabel && plane.semanticLabel!=='floor'){reject=true;break;}
-        if(planeMatrix.elements[5]>.96)match=pp;
-      }
-      if(!reject && (!hit || pos.y<hit.transform.position.y)){hit=p;measuredPlane=match;}
+  setup(session, space) {
+    this.reset();
+    this.session = session;
+    this.space = space;
+    const granted = session.enabledFeatures;
+    this.canHit = typeof XRRay !== 'undefined' && typeof session.requestHitTestSource === 'function' &&
+      (granted?.includes('hit-test') ?? true);
+    this.canReadPlanes = granted?.includes('plane-detection') ??
+      ('detectedPlanes' in (globalThis.XRFrame?.prototype ?? {}));
+    this.canAnchor = granted?.includes('anchors') ?? true;
+    if (!this.canHit && !this.canReadPlanes) {
+      throw Error('This session cannot measure surfaces. Open the game in Android Chrome with AR enabled.');
     }
-    let x,y,z;
-    if(hit){
-      ({x,y,z}=hit.transform.position);
-      normal.fromArray((measuredPlane||hit).transform.matrix,4).normalize();
-    }else{
-      // On plane-only devices intersect the viewer ray with a measured floor polygon.
-      let nearest=Infinity;
-      if(frame.detectedPlanes)for(const plane of frame.detectedPlanes){
-        if(plane.semanticLabel!=='floor')continue;
-        const pp=frame.getPose(plane.planeSpace,this.space);if(!pp||pp.emulatedPosition)continue;
-        planeMatrix.fromArray(pp.transform.matrix);
-        if(planeMatrix.elements[5]<.96)continue;
-        const n=point.fromArray(pp.transform.matrix,4),pos=pp.transform.position;
-        const denom=-(n.x*m[8]+n.y*m[9]+n.z*m[10]);if(denom>=-.12)continue;
-        const dist=((pos.x-camera.x)*n.x+(pos.y-camera.y)*n.y+(pos.z-camera.z)*n.z)/denom;
-        if(dist<.12||dist>3||dist>=nearest)continue;
-        const px=camera.x-dist*m[8],py=camera.y-dist*m[9],pz=camera.z-dist*m[10];
-        point.set(px,py,pz).applyMatrix4(inverse.copy(planeMatrix).invert());
-        if(!contains(plane.polygon,point.x,point.z))continue;
-        x=px;y=py;z=pz;nearest=dist;normal.fromArray(pp.transform.matrix,4).normalize();
-      }
-      if(!Number.isFinite(nearest)){this.samples=0;return;}
-    }
-    if(!this.samples||Math.abs(y-this.lastY)>.04){this.samples=1;this.lastY=y;}
-    else{this.samples++;this.lastY+=(y-this.lastY)*.2;}
-    this.label='Checking surface…';if(this.samples<6)return;
-    y=this.lastY;this.label='Measured surface · confirm ring touches your floor';
-    forward.set(m[8],m[9],m[10]).projectOnPlane(normal);
-    // Looking straight down leaves almost no horizontal camera-back direction.
-    // The bottom of the screen still gives the course a horizontal back axis.
-    if(forward.lengthSq()<.015)forward.set(-m[4],-m[5],-m[6]).projectOnPlane(normal);
-    forward.normalize();right.crossVectors(normal,forward).normalize();
-    this.matrix.makeBasis(right,normal,forward).setPosition(x,y,z);this.valid=true;
   }
-  lock(){this.locked=this.valid;return this.locked;}
-  dispose(){this.source?.cancel();this.source=null;this.valid=false;this.locked=false;}
+
+  get locked() { return this.placement != null; }
+
+  get diagnostic() {
+    const probe = this.probe;
+    if (!probe) return this.label;
+    let ray = 'Starting down ray';
+    if (probe.source) ray = 'Down ray hits ' + probe.hitCount;
+    else if (!this.canHit || probe.failed) ray = 'Down ray unavailable';
+    return ray + ' · ' + (this.canReadPlanes ? 'Detected planes ' + probe.planeCount : 'Plane polygons unavailable');
+  }
+
+  invalidate(message) {
+    this.samples = 0;
+    this.valid = false;
+    this.label = message;
+  }
+
+  releaseProbe() {
+    cancelSource(this.probe?.source);
+    this.probe = null;
+  }
+
+  reset() {
+    this.releaseProbe();
+    this.placement?.anchor?.delete();
+    this.placement = null;
+    this.invalidate('Hold the phone over the starting spot.');
+  }
+
+  dispose() {
+    this.reset();
+    this.session = null;
+    this.space = null;
+  }
+
+  // Capture the camera origin once per scan in gravity-aligned local space.
+  // A fixed subscription survives camera movements made to map or inspect the spot.
+  async startRay(probe) {
+    try {
+      const { x, y, z } = probe.origin;
+      const source = await this.session.requestHitTestSource({
+        space: this.space, entityTypes: ['plane'],
+        offsetRay: new XRRay({ x, y, z, w: 1 }, DOWN),
+      });
+      if (this.probe === probe) probe.source = source;
+      else cancelSource(source);
+    } catch {
+      probe.failed = true;
+    }
+  }
+
+  scan(frame, viewer, confirm) {
+    if (this.locked) return;
+    if (!this.probe) {
+      this.probe = { origin: new Vector3().copy(viewer.transform.position) };
+      if (this.canHit) this.startRay(this.probe);
+    }
+    const probe = this.probe;
+    const hits = probe.source ? frame.getHitTestResults(probe.source) : [];
+    const planes = this.canReadPlanes ? frame.detectedPlanes : null;
+    probe.hitCount = hits.length;
+    probe.planeCount = planes?.size ?? 0;
+    const { surface, nativeHit, reason } = measureBelow(frame, this.space, probe.origin, hits, planes);
+    if (!surface) {
+      this.invalidate(probe.failed && !this.canReadPlanes ?
+        'Downward hit test unavailable. Tap Rescan floor to retry.' : reason);
+      return;
+    }
+
+    const { point, normal } = surface;
+    if (!this.samples || Math.abs(point.y - this.firstY) > 0.025 || normal.dot(this.firstNormal) < 0.996) {
+      this.samples = 0;
+      this.firstY = point.y;
+      this.firstNormal.copy(normal);
+    }
+    this.valid = ++this.samples >= REQUIRED_SAMPLES;
+    if (!this.valid) {
+      this.label = 'Checking surface stability…';
+      return;
+    }
+
+    // Keep the measured tangent plane. Heading chooses the course direction only.
+    const m = viewer.transform.matrix;
+    back.set(m[8], m[9], m[10]).projectOnPlane(normal);
+    if (back.lengthSq() < 0.015) back.set(-m[4], -m[5], -m[6]).projectOnPlane(normal);
+    back.normalize();
+    right.crossVectors(normal, back).normalize();
+    this.matrix.makeBasis(right, normal, back).setPosition(point.x, point.y, point.z);
+    this.label = 'Confirm the amber ring is on your floor.';
+    if (confirm) this.lock(frame, nativeHit);
+  }
+
+  // Called only from scan(), so native hit results and the frame are still active.
+  lock(frame, nativeHit) {
+    const pin = { anchor: null, offset: new Matrix4(), label: FIXED };
+    this.placement = pin;
+    if (this.canAnchor) this.attachAnchor(pin, frame, nativeHit);
+    this.label = pin.label;
+    this.releaseProbe();
+  }
+
+  async attachAnchor(pin, frame, nativeHit) {
+    const useHit = typeof nativeHit?.hit.createAnchor === 'function';
+    if (!useHit && typeof frame.createAnchor !== 'function') return;
+    pin.label = 'Placing floor anchor…';
+    try {
+      let request;
+      if (useHit) {
+        // A hit anchor has the surface's axes; retain the course heading and offset.
+        pin.offset.fromArray(nativeHit.transform.matrix).invert().multiply(this.matrix);
+        request = nativeHit.hit.createAnchor();
+      } else {
+        pin.offset.identity();
+        const position = new Vector3().setFromMatrixPosition(this.matrix);
+        const rotation = new Quaternion().setFromRotationMatrix(this.matrix);
+        request = frame.createAnchor(new XRRigidTransform(position, rotation), this.space);
+      }
+      const anchor = await request;
+      if (this.placement !== pin) anchor.delete();
+      else pin.anchor = anchor;
+    } catch {
+      // A device may support free-standing anchors but reject a trackable anchor.
+      // Try that alternative on the next active frame, then keep the measured room pose.
+      pin.tryFrameAnchor = useHit;
+      pin.label = FIXED;
+    }
+  }
+
+  updateLock(frame) {
+    const pin = this.placement;
+    if (pin.tryFrameAnchor) {
+      pin.tryFrameAnchor = false;
+      this.attachAnchor(pin, frame);
+    }
+    if (!pin.anchor) {
+      this.label = pin.label;
+      return true;
+    }
+    const tracked = frame.trackedAnchors;
+    const pose = (!tracked || tracked.has(pin.anchor)) && frame.getPose(pin.anchor.anchorSpace, this.space);
+    if (!pose || pose.emulatedPosition) {
+      this.label = 'Floor anchor tracking paused. Look at the starting spot or rescan.';
+      return false;
+    }
+    this.matrix.fromArray(pose.transform.matrix).multiply(pin.offset);
+    this.label = 'Floor locked to XR anchor';
+    return true;
+  }
+
+  // A reset transform describes the NEW origin in the OLD coordinate system.
+  // A native anchor supplies its own corrected pose on the next frame.
+  preserveOnReset(transform) {
+    if (!this.locked) return false;
+    if (this.placement.anchor) return true;
+    if (!transform) return false;
+    this.matrix.premultiply(new Matrix4().fromArray(transform.inverse.matrix));
+    return true;
+  }
 }

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {END,HALF_WIDTH} from './rules.js';
 const sides=[-1,1],postX=[-2.72,2.72],stripes=[-.25,0,.25],edges=[-.46,.46];
+const laneThickness=.022;
 const ink=0x252038,cream=0xffeab9,gold=0xffb832,teal=0x38ceb3;
 const temp=new T.Object3D(),color=new T.Color(),up=new T.Vector3(0,1,0);
 function pixels(){
@@ -75,12 +76,13 @@ export class Art {
           for(const x of stripes)b.box(x,top+.17,z-.17,.08,.13,.02,cream);
         }
       }else if(l.kind==='road'){
-        b.box(0,.012,z,10.9,.022,.98,0x444354);
-        for(let n=-7;n<=7;n++)b.box(n*.7,.027,z,.33,.006,.027,cream);
-        for(const edge of edges)b.box(0,.027,z+edge,10.9,.005,.018,gold);
+        // Box origins are at their centres. Put the visible top on local Y=0.
+        b.box(0,-laneThickness/2,z,10.9,laneThickness,.98,0x444354);
+        for(let n=-7;n<=7;n++)b.box(n*.7,.001,z,.33,.002,.027,cream);
+        for(const edge of edges)b.box(0,.001,z+edge,10.9,.002,.018,gold);
       }else{
-        b.box(0,.012,z,10.9,.022,.98,0x278eae);
-        for(let n=-12;n<=12;n++)b.box(n*.42,.028,z+Math.sin(n*7)*.32,.16,.008,.025,0x91e4e1);
+        b.box(0,-laneThickness/2,z,10.9,laneThickness,.98,0x278eae);
+        for(let n=-12;n<=12;n++)b.box(n*.42,.001,z+Math.sin(n*7)*.32,.16,.002,.025,0x91e4e1);
       }
     }
     b.finish();this.leg=game.leg;this.rest=game.rest;
@@ -118,7 +120,7 @@ export class Art {
             }
             b.box(x+dir*w*.5,.36,z+side*.22,.02,.09,.14,0xfff1af);
           }
-          s.box(x,.033,z,w*.98,.005,.73,0xffffff);
+          s.box(x,.004,z,w*.98,.002,.73,0xffffff);
         }
         if(this.debug)d.box(x,l.kind==='road'?.47:.13,z,w,l.kind==='road'?.94:.26,l.kind==='road'?.66:.96,0xff2277);
       }
