@@ -63,6 +63,7 @@ function action(){
   if(waiting)return;
   if(game.phase==='start'){if(session)game.height=inputHead.y;game.begin();previous.copy(inputHead);showMenu('','');}else if(game.air===0){game.hop();audio.note(71,.10,game.x,game.z,.2);}
 }
+$('rescan').onclick=()=>{if(session)recalibrate();};
 $('action').onclick=action;$('exit').onclick=()=>session?.end();
 $('sound').onclick=()=>{audio.unlock();audio.toggle();$('sound').textContent=audio.muted?'Sound off':'Sound on';};
 const mapping={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
@@ -86,7 +87,7 @@ canvas.onpointermove=e=>{if(!drag||session)return;yaw-=(e.clientX-drag.x)*.006;p
 canvas.onlostpointercapture=()=>drag=null;
 $('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button'))e.preventDefault();});
 function recalibrate(){
-  floor.locked=false;floor.valid=false;placing=true;waiting=false;root.visible=false;
+  floor.samples=0;floor.locked=false;floor.valid=false;placing=true;waiting=false;root.visible=false;
   game.reset();bank=0;reticle.visible=false;
 }
 $('enter').onclick=async()=>{
@@ -109,7 +110,7 @@ $('enter').onclick=async()=>{
 function endAR(){
   floor.dispose();session=null;placing=false;waiting=false;wasXR=false;tracked=true;studio.visible=true;
   root.matrixAutoUpdate=true;root.matrix.identity();root.visible=true;root.updateMatrixWorld(true);
-  reticle.visible=false;trackingSign.visible=false;$('exit').hidden=true;$('enter').disabled=false;game.reset();intro();resize();
+  reticle.visible=false;trackingSign.visible=false;$('rescan').hidden=true;$('exit').hidden=true;$('enter').disabled=false;game.reset();intro();resize();
 }
 function pulse(strength){
   if(!session)return;
@@ -213,9 +214,9 @@ function frame(ms,frameXR){
   renderer.render(scene,camera);
   stableFrames++;fpsTime+=frameSeconds;if(fpsTime>=.5){fps=Math.round(stableFrames/fpsTime);stableFrames=0;fpsTime=0;}
   if(ms>=uiAt){
-    uiAt=ms+180;$('hud').textContent='Lane '+game.furthest+'  ·  Coins '+game.coins+'  ·  Score '+game.score;
-    $('hint').textContent=placing?(floor.valid?floor.label+' · confirm the start':'Point down and sweep the floor'):
-      waiting?'Stand at the start reticle':game.phase==='dead'?game.message:game.phase==='start'?'Mica the lantern jerboa':game.leg%2?'Return crossing · follow the logs':'Cross the traffic · ride the logs';
+    uiAt=ms+180;$('rescan').hidden=!session||placing;$('hud').textContent='Lane '+game.furthest+'  ·  Coins '+game.coins+'  ·  Score '+game.score;
+    $('hint').textContent=placing?floor.label:
+      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'?game.message:game.phase==='start'?'Mica the lantern jerboa':game.leg%2?'Return crossing · follow the logs':'Cross the traffic · ride the logs';
     $('action').textContent=placing?'Place start':game.phase==='dead'?'Retry':game.phase==='start'?'Start run':'Hop';
     $('action').disabled=(placing&&!floor.valid)||waiting;
     if(debug){$('debug').hidden=false;$('debug').textContent=fps+' FPS · 72 Hz physics\n'+(session?floor.label:'Simulator')+' · '+(renderer.xr.hasDepthSensing()?'depth active':'no depth');}

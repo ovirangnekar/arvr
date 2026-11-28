@@ -29,7 +29,7 @@ TLS_CERT=cert.pem TLS_KEY=key.pem PORT=8443 node server.js
 | --- | --- |
 | index.html | Responsive shell, controls, pinned Three.js import map |
 | src/main.js | XR session lifecycle, fixed-step input, spectator render, in-world menus, pooling orchestration |
-| src/ar/floor.js | Hit-test and detected-plane matching, semantic rejection, local-floor ray fallback, placement lock |
+| src/ar/floor.js | Hit-test and detected-plane matching, semantic rejection, measured floor polygon fallback, placement lock |
 | src/game/rules.js | Head capsule, deterministic traffic and river lanes, log support, coins, death, score, return crossings |
 | src/game/art.js | Instanced voxel geometry, procedural pixel textures, original jerboa, projected contact shadows, sign bitmaps, particles, desktop room |
 | src/audio/synth.js | Eight reusable oscillator voices, spatial panners, listener, melody and event tones |
@@ -50,8 +50,8 @@ The depth request enables Three.js's GPU depth-occlusion pass when the runtime s
 
 ## Five things most likely to break on a real device
 
-1. A glossy or textureless floor supplies few reliable hits. Change the viewing angle or scan a textured patch. The fallback reticle uses the runtime's local-floor estimate when available.
-2. A table may resemble the floor when semantic labels and reliable floor height are unavailable. Confirm reticle elevation visually; exit and place again if necessary.
+1. A glossy or textureless floor supplies few reliable hits. Change the viewing angle or scan a textured patch. Placement waits for six consistent measured samples. A labelled floor polygon can supply the surface if hit testing misses. Use Rescan floor to replace the course.
+2. A table may resemble the floor when semantic labels are unavailable. Confirm reticle elevation visually; exit and place again if necessary.
 3. GPU depth and controller vibration depend on hardware, permissions and browser implementation. Look at the depth status and compare behind-chair occlusion.
 4. Walking-height calibration, tracking drift, or a reference-space reset can change reach and clearance. The game pauses on missing tracking and requests placement again after a space reset.
 5. A 72 Hz simulation can exceed the phone's render budget under thermal load. Compare frame rate with debug off and on; try a shorter session before a live demo.
