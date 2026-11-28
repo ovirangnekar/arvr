@@ -1,9 +1,14 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { measureBelow } from './surfaces.js';
+import { measureBelow, projectOnSurface } from './surfaces.js';
 
 const DOWN = { x: 0, y: -1, z: 0, w: 0 };
 const back = new Vector3(), right = new Vector3();
+const direction = new Vector3(), projected = new Vector3(), delta = new Vector3();
 const REQUIRED_SAMPLES = 6;
+const MAX_SAMPLE_GAP_MS = 1200;
+const TAP_GRACE_MS = 350;
+const SAME_AIM = 0.08; // Less than the radius of the visible ring, in metres.
+const GUIDE_RADIUS = 2; // Limit the provisional guide to the neighbourhood of an actual reading.
 const FIXED = 'Floor locked in room coordinates';
 
 function cancelSource(source) {
@@ -17,7 +22,10 @@ function cancelSource(source) {
 export class Floor {
   constructor() {
     this.matrix = new Matrix4();
+    this.firstPoint = new Vector3();
     this.firstNormal = new Vector3();
+    this.lastPoint = new Vector3();
+    this.lastNormal = new Vector3();
     this.reset();
   }
 
@@ -27,7 +35,7 @@ export class Floor {
     this.session = session;
     this.space = space;
     const granted = session.enabledFeatures;
-    this.canHit = typeof XRRay !== 'undefined' && typeof session.requestHitTestSource === 'function' &&
+    this.canHit = (viewerSpace != null || typeof XRRay !== 'undefined') && typeof session.requestHitTestSource === 'function' &&
       (granted?.includes('hit-test') ?? true);
     this.canReadPlanes = granted?.includes('plane-detection') ??
       ('detectedPlanes' in (globalThis.XRFrame?.prototype ?? {}));
@@ -38,19 +46,25 @@ export class Floor {
   }
 
   get locked() { return this.placement != null; }
+  get offerRescan() { return !this.viewerSpace || this.locked || Boolean(this.probe?.failed); }
 
   get diagnostic() {
     const probe = this.probe;
     if (!probe) return this.label;
-    let ray = 'Starting down ray';
-    if (probe.source) ray = (this.viewerSpace ? 'Aim ray hits ' : 'Down ray hits ') + probe.hitCount;
-    else if (!this.canHit || probe.failed) ray = 'Down ray unavailable';
-    return ray + ' · ' + (this.canReadPlanes ? 'Detected planes ' + probe.planeCount : 'Plane polygons unavailable');
+    const name = this.viewerSpace ? 'Aim ray' : 'Down ray';
+    let ray = name + ' starting';
+    if (probe.source) ray = name + ' hits ' + probe.hitCount;
+    else if (!this.canHit || probe.failed) ray = name + ' unavailable';
+    return ray + ' · ' + (this.canReadPlanes ? 'Detected planes ' + probe.planeCount : 'Plane polygons unavailable') +
+      ' · Floor readings ' + this.samples + '/' + REQUIRED_SAMPLES;
   }
 
   invalidate(message) {
     this.samples = 0;
     this.valid = false;
+    this.previewVisible = false;
+    this.lastHitAt = -Infinity;
+    this.pendingPlacement = null;
     this.label = message;
   }
 
@@ -63,7 +77,7 @@ export class Floor {
     this.releaseProbe();
     this.placement?.anchor?.delete();
     this.placement = null;
-    this.invalidate('Hold the phone over the starting spot.');
+    this.invalidate(this.viewerSpace ? 'Aim at the floor where you want to start.' : 'Hold the phone over the starting spot.');
   }
 
   dispose() {
@@ -72,8 +86,7 @@ export class Floor {
     this.space = null;
   }
 
-  // Capture the camera origin once per scan in gravity-aligned local space.
-  // A fixed subscription survives camera movements made to map or inspect the spot.
+  // The viewer subscription follows the aim. The optional gravity ray keeps its initial origin.
   async startRay(probe) {
     try {
       const { x, y, z } = probe.origin;
@@ -88,8 +101,18 @@ export class Floor {
     }
   }
 
-  scan(frame, viewer, confirm) {
+  scan(frame, viewer, confirm, now = performance.now()) {
     if (this.locked) return;
+    if (!viewer || viewer.emulatedPosition) {
+      this.invalidate('Waiting for camera tracking.');
+      return;
+    }
+    if (this.viewerSpace && confirm && this.valid && now - this.lastHitAt <= TAP_GRACE_MS) {
+      // Remember the measured ring the player actually saw. Only a live reading
+      // at that spot can finish the tap, including after a short blank frame.
+      this.pendingPlacement = this.matrix.clone();
+    }
+    if (now - this.lastHitAt > TAP_GRACE_MS) this.pendingPlacement = null;
     if (!this.probe) {
       this.probe = { origin: new Vector3().copy(viewer.transform.position) };
       if (this.canHit) this.startRay(this.probe);
@@ -99,35 +122,60 @@ export class Floor {
     const planes = this.canReadPlanes ? frame.detectedPlanes : null;
     probe.hitCount = hits.length;
     probe.planeCount = planes?.size ?? 0;
-    let origin = probe.origin;
-    if (this.viewerSpace) {
-      const target = hits[0]?.getPose(this.space);
-      if (!target || target.emulatedPosition) {
-        this.invalidate('Aim at bare floor and move the phone slowly sideways.');
-        return;
-      }
-      const point = target.transform.position;
-      origin = new Vector3(point.x, viewer.transform.position.y, point.z);
-    }
-    const { surface, nativeHit, reason } = measureBelow(frame, this.space, origin, hits, planes);
+    const origin = this.viewerSpace ? viewer.transform.position : probe.origin;
+    const aim = this.viewerSpace ? direction.fromArray(viewer.transform.matrix, 8).negate().normalize() : null;
+    const { surface, nativeHit, missing, reason } = measureBelow(frame, this.space, origin, hits, planes, aim);
     if (!surface) {
-      this.invalidate(probe.failed && !this.canReadPlanes ?
-        'Downward hit test unavailable. Tap Rescan floor to retry.' : reason);
+      if (probe.failed && !this.canReadPlanes) this.invalidate('Surface scan unavailable. Tap Rescan floor to retry.');
+      else if (aim && missing && Number.isFinite(this.lastHitAt)) this.previewGap(viewer, aim, now);
+      else this.invalidate(reason);
       return;
     }
 
     const { point, normal } = surface;
-    if (!this.samples || Math.abs(point.y - this.firstY) > 0.025 || normal.dot(this.firstNormal) < 0.996) {
+    const heightChange = Math.abs(delta.copy(point).sub(this.firstPoint).dot(this.firstNormal));
+    if (!this.samples || now - this.lastHitAt > MAX_SAMPLE_GAP_MS || heightChange > 0.025 || normal.dot(this.firstNormal) < 0.996) {
       this.samples = 0;
-      this.firstY = point.y;
+      this.pendingPlacement = null;
+      this.firstPoint.copy(point);
       this.firstNormal.copy(normal);
     }
-    this.valid = ++this.samples >= REQUIRED_SAMPLES;
-    if (!this.valid) {
-      this.label = 'Checking surface stability…';
-      return;
-    }
+    this.samples = Math.min(this.samples + 1, REQUIRED_SAMPLES);
+    this.lastHitAt = now;
+    this.lastPoint.copy(point);
+    this.lastNormal.copy(normal);
+    this.valid = this.samples === REQUIRED_SAMPLES;
+    this.previewVisible = this.valid || Boolean(aim);
+    this.setRing(viewer, point, normal);
+    this.label = this.valid ? 'Aim the amber ring, then place your start.' : 'Checking the floor at this spot…';
 
+    if (this.pendingPlacement) {
+      const selected = this.pendingPlacement;
+      this.pendingPlacement = null;
+      if (this.valid && delta.setFromMatrixPosition(selected).distanceTo(point) <= SAME_AIM) {
+        this.matrix.copy(selected);
+        this.lock(frame, nativeHit);
+      }
+    } else if (!aim && confirm && this.valid) {
+      this.lock(frame, nativeHit);
+    }
+  }
+
+  previewGap(viewer, aim, now) {
+    const age = now - this.lastHitAt;
+    if (age > MAX_SAMPLE_GAP_MS) this.samples = 0;
+    const point = projectOnSurface(viewer.transform.position, aim, this.lastPoint, this.lastNormal, projected);
+    const distance = point ? point.distanceTo(this.lastPoint) : Infinity;
+    this.previewVisible = distance <= GUIDE_RADIUS;
+    this.valid = this.samples === REQUIRED_SAMPLES && age <= TAP_GRACE_MS && distance <= SAME_AIM;
+    if (!this.valid) this.pendingPlacement = null;
+    if (this.previewVisible) this.setRing(viewer, this.valid ? this.lastPoint : point, this.lastNormal);
+    if (this.pendingPlacement) this.label = 'Confirming this spot…';
+    else if (this.valid) this.label = 'Aim the amber ring, then place your start.';
+    else this.label = 'Move the phone slowly sideways to check this spot.';
+  }
+
+  setRing(viewer, point, normal) {
     // Keep the measured tangent plane. Heading chooses the course direction only.
     const m = viewer.transform.matrix;
     back.set(m[8], m[9], m[10]).projectOnPlane(normal);
@@ -135,8 +183,6 @@ export class Floor {
     back.normalize();
     right.crossVectors(normal, back).normalize();
     this.matrix.makeBasis(right, normal, back).setPosition(point.x, point.y, point.z);
-    this.label = 'Confirm the amber ring is on your floor.';
-    if (confirm) this.lock(frame, nativeHit);
   }
 
   // Called only from scan(), so native hit results and the frame are still active.

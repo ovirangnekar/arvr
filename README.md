@@ -12,9 +12,9 @@ Open the bundled `play.html` on the phone. It contains the game and Three.js 0.1
 npm start
 ```
 
-**Android Chrome / Quest Browser.** Hold the device over a recognizable spot on bare floor and select **Enter AR**. On the first tracked frame the game captures the device position and casts straight down along gravity. Slowly move the device sideways while keeping the patch in view. The ray keeps checking the original spot as the room is mapped. **Rescan floor** takes a fresh starting position.
+**Android Chrome / Quest Browser.** Select **Enter AR** and aim at bare floor. Move the phone slowly sideways to map the surface. Aim the ring at the desired starting spot, including a patch beside your feet. Gray means the new spot is being checked. When the ring is amber, confirm with **Place start** or controller select. A tap during a brief gap waits for a fresh measurement at the selected spot. The scanner automatically resumes as you aim around. The optional `?down` mode casts vertically below the original phone position and offers **Rescan floor** to choose another spot.
 
-When the amber ring touches the intended floor, face along the course and confirm with **Place start** or controller select. The course and start ring share one transform for the session. Step sideways and look back at the same floor mark before starting the run. With `?debug`, **Floor locked to XR anchor** means the runtime is tracking the placement. **Floor locked in room coordinates** means the game is holding the measured pose in local space. Tracking quality limits physical accuracy in both modes.
+The course and start ring share one transform for the session. Step sideways and look back at the same floor mark before starting the run. With `?debug`, **Floor locked to XR anchor** means the runtime is tracking the placement. **Floor locked in room coordinates** means the game is holding the measured pose in local space. Tracking quality limits physical accuracy in both modes.
 
 Allow about **4.8 metres forward plus turning room** between the first and last safe lanes. The traffic scenery extends sideways. You can play along the centre of the course and sidestep the lantern gate. Turn around at each end for a fresh leg and faster traffic. On a log, physically move sideways with the log; the spectator animal follows your tracked position. Practice carries keyboard riders with the log. The tap/trigger hop is an alternative to physically hopping. Both modes support crouching. Retry resets the score immediately; in AR it waits for the player to return to the start.
 
@@ -30,7 +30,7 @@ TLS_CERT=cert.pem TLS_KEY=key.pem PORT=8443 node server.js
 | --- | --- |
 | index.html | Responsive shell, controls, pinned Three.js import map |
 | src/main.js | XR session lifecycle, fixed-step input, spectator render, in-world menus, pooling orchestration |
-| src/ar/surfaces.js | Intersects the vertical ray with measured polygons and checks the nearest surface against native plane hits |
+| src/ar/surfaces.js | Intersects the active ray with measured polygons and checks the nearest surface against native plane hits |
 | src/ar/floor.js | Captures the scan origin, validates measurements, owns the course anchor and handles tracking resets |
 | src/game/rules.js | Head capsule, deterministic traffic and river lanes, log support, coins, death, score, return crossings |
 | src/game/art.js | Instanced voxel geometry, procedural pixel textures, original jerboa, projected contact shadows, sign bitmaps, particles, desktop room |
@@ -55,7 +55,7 @@ The depth request enables Three.js's GPU depth-occlusion pass when the runtime s
 
 ## Five things most likely to break on a real device
 
-1. A glossy or textureless floor can supply too few hits. Look at a seam or a printed page lying flat at the scan spot and move slowly. Placement waits for six consecutive surface measurements. A detected plane can supply the intersection only inside its measured boundary.
+1. A glossy or textureless floor can supply too few hits. Look at a seam or a printed page lying flat at the scan spot and move slowly. Placement checks six consistent surface readings. In aimed mode, short gaps preserve those readings as the ring moves over the same floor. A detected plane can supply the intersection only inside its measured boundary.
 2. A labelled tabletop or two distinct, ambiguous heights block placement. A single unlabelled horizontal surface can still be a table. Confirm the ring visually over bare floor or use **Rescan floor**.
 3. GPU depth and controller vibration depend on hardware, permissions and browser implementation. Look at the depth status and compare behind-chair occlusion.
 4. The game pauses when it loses the camera or native anchor pose. On a reference-space reset it recovers from the same anchor or the supplied coordinate transform. If both are unavailable, it requests a new placement.
@@ -67,7 +67,7 @@ The depth request enables Three.js's GPU depth-occlusion pass when the runtime s
 - First person uses the real viewer position. The inset is an avatar reconstruction; no second camera or bystander recording is needed.
 - Only the road and river occupy floor area in AR. A thin contact-shadow projection makes cars, coins and Mica read against the real surface.
 - The simulation uses short synthesized notes and pooled particles for feedback. The scoreboard and reference-space grid are supplementary aids.
-- The optional XR features are detected per session. Hardware measurements on the Galaxy M22 and Quest are outstanding.
+- The optional XR features are detected per session. The same placement code runs on the Galaxy A23, Galaxy M22 and other supported devices.
 
 ## What I would build next
 

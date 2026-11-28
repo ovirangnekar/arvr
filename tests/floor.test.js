@@ -28,7 +28,7 @@ function plane(p, label) {
     polygon: [{ x: -1, z: -1 }, { x: 1, z: -1 }, { x: 1, z: 1 }, { x: -1, z: 1 }],
   };
 }
-function device(features) {
+function device(features, viewerSpace = null) {
   const floor = new Floor(), space = {}, requests = [];
   const source = { cancelled: 0, cancel() { this.cancelled++; } };
   const session = { enabledFeatures: features, async requestHitTestSource(options) { requests.push(options); return source; } };
@@ -37,7 +37,7 @@ function device(features) {
     getPose(p, base) { assert.equal(base, space); return p; },
     getHitTestResults(s) { assert.equal(s, source); assert.equal(s.cancelled, 0); return this.hits; },
   };
-  floor.setup(session, space);
+  floor.setup(session, space, viewerSpace);
   return { floor, space, session, frame, requests, source };
 }
 function scanFrames(device, viewer, count, confirm = false) {
@@ -50,6 +50,110 @@ function sameMatrix(actual, expected) {
 function anchorAt(p) {
   return { anchorSpace: p, deleted: false, delete() { this.deleted = true; } };
 }
+
+// A phone held at (0, 1.8, 0) looking at (0, .2, -distance).
+function aimAtFloor(distance) {
+  return pose(0, 1.8, 0, -Math.atan2(1.6, distance));
+}
+
+test('retarget toward the feet through a hit gap and place at the new measured spot', async () => {
+  const viewerSpace = {}, d = device(['hit-test'], viewerSpace);
+  const scan = (distance, time, confirm = false) => d.floor.scan(d.frame, aimAtFloor(distance), confirm, time);
+  scan(1.4, 0);
+  await Promise.resolve();
+  assert.deepEqual(d.requests, [{ space: viewerSpace }]);
+  d.frame.hits = [hit(pose(0, .2, -1.4))];
+  for (let i = 1; i <= 6; i++) scan(1.4, 60 * i);
+  assert.equal(d.floor.valid, true);
+  d.frame.hits = [];
+  scan(.35, 440, true); // The displayed ring and the new aim disagree. Discard the old tap.
+  assert.equal(d.floor.previewVisible, true);
+  assert.equal(d.floor.valid, false);
+  assert.equal(d.floor.locked, false);
+  assert.ok(Math.abs(d.floor.matrix.elements[14] + .35) < 1e-6);
+  d.frame.hits = [hit(null), hit(pose(0, .2, -.18))];
+  scan(.18, 590);
+  assert.equal(d.floor.valid, true, 'same measured floor reacquires on the first real reading');
+  scan(.18, 650, true);
+  assert.equal(d.floor.locked, true);
+  const placed = d.floor.matrix.clone();
+  assert.ok(new Vector3().setFromMatrixPosition(placed).distanceTo(new Vector3(0, .2, -.18)) < 1e-6);
+  d.floor.scan(d.frame, pose(1, 1.9, 2), false, 730);
+  d.floor.updateLock(d.frame);
+  sameMatrix(d.floor.matrix, placed);
+});
+
+test('a mapped floor polygon covers the near-foot target even with no native hit', async () => {
+  const d = device(['hit-test', 'plane-detection'], {});
+  d.floor.scan(d.frame, aimAtFloor(1.4), false, 0);
+  await Promise.resolve();
+  d.frame.hits = [hit(pose(0, .2, -1.4))];
+  for (let i = 1; i <= 6; i++) d.floor.scan(d.frame, aimAtFloor(1.4), false, 50 * i);
+  d.frame.hits = [];
+  d.frame.detectedPlanes.add(plane(pose(0, .2, 0), 'floor'));
+  d.floor.scan(d.frame, aimAtFloor(.12), false, 400);
+  assert.equal(d.floor.valid, true);
+  d.floor.scan(d.frame, aimAtFloor(.12), true, 480);
+  assert.equal(d.floor.locked, true);
+  assert.ok(Math.abs(d.floor.matrix.elements[14] + .12) < 1e-6);
+});
+
+test('a tap across a blank frame needs a fresh reading at the selected spot before it expires', async () => {
+  for (const [nextDistance, nextTime, shouldLock] of [[.25, 450, true], [.85, 450, false], [.25, 810, false]]) {
+    const d = device(['hit-test'], {});
+    const near = aimAtFloor(.25);
+    d.floor.scan(d.frame, near, false, 0);
+    await Promise.resolve();
+    d.frame.hits = [hit(pose(0, .2, -.25))];
+    for (let i = 1; i <= 6; i++) d.floor.scan(d.frame, near, false, i * 50);
+    d.frame.hits = [];
+    d.floor.scan(d.frame, near, true, 370);
+    assert.equal(d.floor.locked, false);
+    d.frame.hits = [hit(pose(0, .2, -nextDistance))];
+    d.floor.scan(d.frame, aimAtFloor(nextDistance), false, nextTime);
+    assert.equal(d.floor.locked, shouldLock);
+  }
+});
+
+test('a missing near-foot reading cannot place on an extended plane, even after a long pause', async () => {
+  const d = device(['hit-test'], {});
+  d.floor.scan(d.frame, aimAtFloor(1), false, 0);
+  await Promise.resolve();
+  d.frame.hits = [hit(pose(0, .2, -1))];
+  for (let i = 1; i <= 6; i++) d.floor.scan(d.frame, aimAtFloor(1), false, i * 60);
+  d.frame.hits = [];
+  for (const ms of [440, 700, 2300]) {
+    d.floor.scan(d.frame, aimAtFloor(.08), true, ms);
+    assert.equal(d.floor.valid, false);
+    assert.equal(d.floor.previewVisible, true);
+    assert.equal(d.floor.locked, false);
+  }
+  d.frame.hits = [hit(pose(0, .2, -.08))];
+  d.floor.scan(d.frame, aimAtFloor(.08), true, 2400);
+  assert.equal(d.floor.samples, 1);
+  d.floor.scan(d.frame, null, false, 2500);
+  assert.equal(d.floor.previewVisible, false);
+});
+
+test('an obstruction blocks only when it actually crosses the slanted camera ray', () => {
+  const d = device(['plane-detection'], {});
+  const floor = plane(pose(0, .2, -1.6), 'floor');
+  const table = plane(pose(0, 1, -1.6), 'table');
+  table.polygon = table.polygon.map(({x,z}) => ({x:x*.2, z:z*.2}));
+  d.frame.detectedPlanes = new Set([floor, table]);
+  const viewer = aimAtFloor(1.6);
+  scanFrames(d, viewer, 6);
+  assert.equal(d.floor.valid, true, 'table above the target is off the slanted ray');
+  table.planeSpace = pose(0, 1, -.8);
+  d.floor.scan(d.frame, viewer, true);
+  assert.equal(d.floor.locked, false);
+  assert.equal(d.floor.previewVisible, false);
+  assert.match(d.floor.label, /obstruction/);
+  assert.equal(d.floor.offerRescan, false);
+  d.frame.detectedPlanes.delete(table);
+  scanFrames(d, viewer, 6);
+  assert.equal(d.floor.valid, true);
+});
 
 test('one gravity ray from the sampled camera stays on the same spot as the phone tilts and translates', async () => {
   const d = device(['hit-test']);

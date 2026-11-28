@@ -90,7 +90,7 @@ $('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button')
 function recalibrate(){
   floor.reset();placing=true;waiting=false;placeRequested=false;tracked=false;
   game.reset();bank=0;root.visible=false;reticle.visible=false;pip.visible=false;
-  $('rescan').hidden=false;$('action').disabled=true;
+  $('rescan').hidden=!floor.offerRescan;$('action').disabled=true;
 }
 function onSpaceReset(event){
   tracked=false;bank=0;placeRequested=false;
@@ -181,7 +181,7 @@ function frame(ms,frameXR){
     if(!pose||pose.emulatedPosition){pauseTracking('Waiting for camera position. Slowly scan a tile seam.');return;}
     const p=pose.transform.position;eye.set(p.x,p.y,p.z);
     if(placing){
-      floor.scan(frameXR,pose,placeRequested);placeRequested=false;
+      floor.scan(frameXR,pose,placeRequested,ms);placeRequested=false;
       if(floor.locked){placing=false;waiting=true;armStart=false;intro();}
     }
     if(!placing){
@@ -197,12 +197,14 @@ function frame(ms,frameXR){
       headingVector.set(-pose.transform.matrix[8],-pose.transform.matrix[9],-pose.transform.matrix[10]);
       root.getWorldQuaternion(worldQuat);headingVector.applyQuaternion(worldQuat.invert());xrHeading=Math.atan2(headingVector.x,-headingVector.z);
     }
-    reticle.visible=!placing||floor.valid;
+    reticle.visible=!placing||floor.previewVisible;
+    reticle.material.color.setHex(placing&&!floor.valid?0xb3c4c8:0xffbd42);
+    $('action').disabled=(placing&&!floor.valid)||waiting;
     if(reticle.visible){reticle.matrix.copy(floor.matrix);reticle.matrixWorldNeedsUpdate=true;}
     tracked=true;
     trackingSign.visible=placing&&!session.domOverlayState;
     if(trackingSign.visible){
-      const text=floor.valid?'SELECT TO PLACE':'SCAN THE FLOOR';
+      const text=floor.valid?'SELECT TO PLACE':floor.previewVisible?'CHECKING FLOOR':'SCAN THE FLOOR';
       if(text!==trackingText){trackingSign.userData.write(text);trackingText=text;}
       trackingSign.quaternion.copy(pose.transform.orientation);
       trackingSign.position.set(0,.19,-1.22).applyQuaternion(trackingSign.quaternion).add(eye);
@@ -248,7 +250,7 @@ function frame(ms,frameXR){
   renderer.render(scene,camera);
   stableFrames++;fpsTime+=frameSeconds;if(fpsTime>=.5){fps=Math.round(stableFrames/fpsTime);stableFrames=0;fpsTime=0;}
   if(ms>=uiAt){
-    uiAt=ms+180;$('rescan').hidden=!session;$('hud').textContent='Lane '+game.furthest+'  ·  Coins '+game.coins+'  ·  Score '+game.score;
+    uiAt=ms+180;$('rescan').hidden=!session||!floor.offerRescan;$('hud').textContent='Lane '+game.furthest+'  ·  Coins '+game.coins+'  ·  Score '+game.score;
     $('hint').textContent=placing?floor.label:
       waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'?game.message:game.phase==='start'?'Mica the lantern jerboa':game.leg%2?'Return crossing · follow the logs':'Cross the traffic · ride the logs';
     $('action').textContent=placing?'Place start':game.phase==='dead'?'Retry':game.phase==='start'?'Start run':'Hop';
