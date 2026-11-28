@@ -21,7 +21,8 @@ export class Floor {
     this.reset();
   }
 
-  setup(session, space) {
+  setup(session, space, viewerSpace = null) {
+    this.viewerSpace = viewerSpace;
     this.reset();
     this.session = session;
     this.space = space;
@@ -42,7 +43,7 @@ export class Floor {
     const probe = this.probe;
     if (!probe) return this.label;
     let ray = 'Starting down ray';
-    if (probe.source) ray = 'Down ray hits ' + probe.hitCount;
+    if (probe.source) ray = (this.viewerSpace ? 'Aim ray hits ' : 'Down ray hits ') + probe.hitCount;
     else if (!this.canHit || probe.failed) ray = 'Down ray unavailable';
     return ray + ' · ' + (this.canReadPlanes ? 'Detected planes ' + probe.planeCount : 'Plane polygons unavailable');
   }
@@ -76,7 +77,7 @@ export class Floor {
   async startRay(probe) {
     try {
       const { x, y, z } = probe.origin;
-      const source = await this.session.requestHitTestSource({
+      const source = await this.session.requestHitTestSource(this.viewerSpace ? { space: this.viewerSpace } : {
         space: this.space, entityTypes: ['plane'],
         offsetRay: new XRRay({ x, y, z, w: 1 }, DOWN),
       });
@@ -98,7 +99,17 @@ export class Floor {
     const planes = this.canReadPlanes ? frame.detectedPlanes : null;
     probe.hitCount = hits.length;
     probe.planeCount = planes?.size ?? 0;
-    const { surface, nativeHit, reason } = measureBelow(frame, this.space, probe.origin, hits, planes);
+    let origin = probe.origin;
+    if (this.viewerSpace) {
+      const target = hits[0]?.getPose(this.space);
+      if (!target || target.emulatedPosition) {
+        this.invalidate('Aim at bare floor and move the phone slowly sideways.');
+        return;
+      }
+      const point = target.transform.position;
+      origin = new Vector3(point.x, viewer.transform.position.y, point.z);
+    }
+    const { surface, nativeHit, reason } = measureBelow(frame, this.space, origin, hits, planes);
     if (!surface) {
       this.invalidate(probe.failed && !this.canReadPlanes ?
         'Downward hit test unavailable. Tap Rescan floor to retry.' : reason);

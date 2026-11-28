@@ -115,14 +115,15 @@ $('enter').onclick=async()=>{
   try{
     if(!navigator.xr)throw Error('WebXR unavailable. Desktop practice is ready.');
     const s=await navigator.xr.requestSession('immersive-ar',{
-      requiredFeatures:['local'],optionalFeatures:['hit-test','plane-detection','anchors','depth-sensing','dom-overlay'],
+      requiredFeatures:new URLSearchParams(location.search).has('down')?['local']:['local','hit-test'],optionalFeatures:[...(new URLSearchParams(location.search).has('down')?['hit-test']:[]),'plane-detection','anchors','depth-sensing','dom-overlay'],
       depthSensing:{usagePreference:['gpu-optimized'],dataFormatPreference:['float32','luminance-alpha']},domOverlay:{root:$('overlay')}
     });
     session=s;s.addEventListener('end',endAR,{once:true});s.addEventListener('select',action);
     s.addEventListener('visibilitychange',onVisibilityChange);
     const ref=await s.requestReferenceSpace('local');
     if(session!==s)return;
-    floor.setup(s,ref);await renderer.xr.setSession(s);
+    const viewerSpace=new URLSearchParams(location.search).has('down')?null:await s.requestReferenceSpace('viewer');
+    floor.setup(s,ref,viewerSpace);await renderer.xr.setSession(s);
     if(session!==s)return;
     renderer.xr.setReferenceSpace(ref);ref.addEventListener('reset',onSpaceReset);
     if(s.supportedFrameRates?.includes(72))s.updateTargetFrameRate(72).catch(()=>{});
