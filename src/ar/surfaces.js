@@ -16,7 +16,7 @@ function contains(polygon, x, z) {
     const dx = b.x - a.x, dz = b.z - a.z;
     const cross = (x - a.x) * dz - (z - a.z) * dx;
     if (Math.abs(cross) <= 1e-6 * Math.hypot(dx, dz) &&
-        (x - a.x) * (x - b.x) + (z - a.z) * (z - b.z) <= 0) return true;
+      (x - a.x) * (x - b.x) + (z - a.z) * (z - b.z) <= 0) return true;
     if ((a.z > z) !== (b.z > z) && x < a.x + dx * (z - a.z) / dz) inside = !inside;
   }
   return inside;
@@ -75,22 +75,52 @@ export function measureBelow(frame, space, origin, hits, planes, aimDirection = 
     }
     contacts.push({ point, normal, hit, transform: pose.transform });
   }
-  if (!contacts.length) return { missing: true, reason: aimDirection
-    ? 'Aim at bare floor and slowly move the phone sideways.'
-    : 'Scan the floor below the starting spot. Move the phone slowly sideways.' };
+  if (!contacts.length) return {
+    missing: true, reason: aimDirection
+      ? 'Aim at bare floor and slowly move the phone sideways.'
+      : 'Scan the floor below the starting spot. Move the phone slowly sideways.'
+  };
 
   for (const contact of contacts) contact.distance = contact.point.distanceTo(origin);
   contacts.sort((a, b) => a.distance - b.distance);
   const tolerance = SAME_SURFACE / Math.max(-direction.y, 0.15);
   const top = contacts.filter(c => c.distance - contacts[0].distance <= tolerance);
   if (top.some(c => c.normal.y < MIN_UP || (c.label && !isFloorLabel(c)))) {
-    return { reason: aimDirection ? 'An obstruction is in view. Aim at bare floor beside it.'
-      : 'An obstruction is under the starting spot. Move over bare floor and rescan.' };
+    return {
+      reason: aimDirection ? 'An obstruction is in view. Aim at bare floor beside it.'
+        : 'An obstruction is under the starting spot. Move over bare floor and rescan.'
+    };
   }
   const floor = top.find(isFloorLabel);
   if (!floor && contacts.slice(top.length).some(c => c.normal.y >= MIN_UP && (!c.label || isFloorLabel(c)))) {
-    return { reason: aimDirection ? 'Two surface heights here. Aim at a clear patch of floor.'
-      : 'Two surface heights here. Move over clear floor and rescan.' };
+    return {
+      reason: aimDirection ? 'Two surface heights here. Aim at a clear patch of floor.'
+        : 'Two surface heights here. Move over clear floor and rescan.'
+    };
   }
-  return { surface: floor ?? top[0], nativeHit: top.find(c => c.hit) };
+  const candidate = floor ?? top[0];
+
+  for (const plane of planes ?? []) {
+    if (plane.polygon?.length < 3 || !plane.polygon?.length) continue;
+    if (plane.semanticLabel && !isFloorLabel({ label: plane.semanticLabel })) continue;
+
+    const pose = frame.getPose(plane.planeSpace, space);
+    if (!pose || pose.emulatedPosition) continue;
+
+    const normal = new Vector3().fromArray(pose.transform.matrix, 4).normalize();
+    if (normal.y < MIN_UP) continue;
+
+    // Compare the two surfaces at the same horizontal position so separate
+    // patches of one gently sloping floor don't reject each other.
+    const p = pose.transform.position;
+    const dx = candidate.point.x - p.x;
+    const dz = candidate.point.z - p.z;
+    const planeY = p.y - (normal.x * dx + normal.z * dz) / normal.y;
+
+    if (candidate.point.y - planeY > SAME_SURFACE) {
+      return { reason: 'A lower surface is mapped. Aim at exposed floor.' };
+    }
+  }
+
+  return { surface: candidate, nativeHit: top.find(c => c.hit) };
 }

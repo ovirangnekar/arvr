@@ -359,3 +359,22 @@ test('the visible top of each road and river meets the measured floor', () => {
   Art.prototype.stage.call({ fixed }, new Run());
   assert.deepEqual(slabTops, [0, 0]);
 });
+
+test('a mapped floor outside the camera aim blocks tabletop placement', () => {
+  const d = device(['plane-detection'], {});
+  const table = plane(pose(0, 0.8, -1));          // Unlabelled tabletop in view
+  const floor = plane(pose(3, 0.2, -1), 'floor'); // Lower patch off to the side
+  const viewer = aimAtFloor(1);
+
+  d.frame.detectedPlanes.add(table);
+  scanFrames(d, viewer, 6);
+  assert.equal(d.floor.valid, true, 'reproduce the amber ring on the tabletop');
+
+  d.frame.detectedPlanes.add(floor);
+  d.floor.scan(d.frame, viewer, true); // Try to place while still aiming at the table
+  assert.equal(d.floor.valid, false, 'the tabletop must lose its amber ring');
+  assert.equal(d.floor.locked, false, 'the tap must not anchor the course there');
+
+  scanFrames(d, pose(3, 1.8, 0, -Math.atan2(1.6, 1)), 6);
+  assert.equal(d.floor.valid, true, 'aiming at the exposed floor must still work');
+});
