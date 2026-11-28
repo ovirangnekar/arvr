@@ -2,101 +2,102 @@ using UnityEngine;
 
 public sealed class CrossingRound
 {
-    public enum Phase { ReturnToStart, Playing, Hit, Complete }
+    public enum Phase { ReturnToStart, Playing, Hit }
     public Phase State { get; private set; } = Phase.ReturnToStart;
     public int Level { get; private set; } = 1;
     public int Collected { get; private set; }
+    public int Furthest { get; private set; }
     public string Hint { get; private set; }
     readonly CrossingCourse course;
-    float clock;
-    float timeOnIsland;
-    float baseline;
-    bool onIsland;
+    float clock, restingHeight;
 
     public CrossingRound(CrossingCourse course)
     {
         this.course = course;
-        course.Animate(0, Level);
-    }
-
-    public void ForgetBaseline()
-    {
-        onIsland = false;
-        timeOnIsland = 0;
+        Replay();
     }
 
     public void Replay()
     {
-        if (State == Phase.Complete) Level++;
-        Collected = 0;
-        clock = 0;
-        ForgetBaseline();
-        for (int i = 0; i < course.Carrots.Length; i++) course.ShowCarrot(i, true);
-        course.Animate(0, Level);
         State = Phase.ReturnToStart;
+        Level = 1;
+        Collected = Furthest = 0;
+        clock = 0;
+        course.ResetCoins(false);
+        course.Animate(0, Level);
+        Hint = "Stand at the start ring.";
     }
 
-    // All positions use course-local metres, so rotating the road during placement
-    // changes neither the traffic rules nor the pickup zones.
     public void Tick(Vector3 player, float dt)
     {
         if (State == Phase.ReturnToStart)
         {
-            Hint = "Stand on the green starting path.";
-            if (Mathf.Abs(player.x) < .55f && Mathf.Abs(player.z) < .35f)
+            if (Mathf.Abs(player.x) < .45f && Mathf.Abs(player.z) < .3f)
+            {
+                restingHeight = player.y;
                 State = Phase.Playing;
+            }
             return;
         }
         if (State != Phase.Playing) return;
         clock += dt;
         course.Animate(clock, Level);
+        if (Mathf.Abs(player.x) > 2.25f || player.z < -.65f || player.z > CrossingCourse.FinishZ + .65f)
+        {
+            Hit("Outside the course.");
+            return;
+        }
+
         foreach (var car in course.Cars)
         {
-            // Distance from the player's floor circle to the nearest point of the car rectangle.
             Vector3 offset = player - car.localPosition;
-            float dx = Mathf.Max(0, Mathf.Abs(offset.x) - .375f);
-            float dz = Mathf.Max(0, Mathf.Abs(offset.z) - .2f);
-            if (dx * dx + dz * dz <= .13f * .13f)
+            float dx = Mathf.Max(0, Mathf.Abs(offset.x) - CrossingCourse.CarHalfWidth);
+            float dz = Mathf.Max(0, Mathf.Abs(offset.z) - .34f);
+            if (dx * dx + dz * dz < .16f * .16f)
             {
-                State = Phase.Hit;
-                Hint = "Hit by traffic. Return to the start for another try.";
+                Hit("Traffic collision.");
                 return;
             }
         }
 
-        if (Mathf.Abs(player.x) > 1.6f || player.z < -.5f || player.z > CrossingCourse.FinishZ + .5f)
+        if (Mathf.Abs(player.z - CrossingCourse.RiverZ) < .44f && player.y - restingHeight < .13f)
         {
-            State = Phase.Hit;
-            Hint = "Outside the course. Return to the start.";
-            return;
+            bool supported = false;
+            foreach (var log in course.Logs)
+                supported |= Mathf.Abs(player.x - log.localPosition.x) < CrossingCourse.LogHalfWidth;
+            if (!supported)
+            {
+                Hit("Missed the log.");
+                return;
+            }
         }
 
-        Vector3 carrot = course.Carrots[Collected].localPosition;
-        float forward = player.z - carrot.z;
-        if (player.x * player.x + forward * forward > .28f * .28f)
+        foreach (var coin in course.Coins)
         {
-            ForgetBaseline();
-            Hint = "Wait for a gap. Cross to the orange marker.";
-            return;
+            Vector3 offset = player - coin.localPosition;
+            if (coin.gameObject.activeSelf && offset.x * offset.x + offset.z * offset.z < .32f * .32f)
+            {
+                coin.gameObject.SetActive(false);
+                Collected++;
+            }
         }
 
-        // Sample a standing height before arming. An ordinary step onto the island
-        // must not count as a pickup; a phone lift intentionally works like a hop.
-        if (!onIsland || (timeOnIsland < .5f && Mathf.Abs(player.y - baseline) > .04f))
+        bool returning = Level % 2 == 0;
+        float progress = returning ? CrossingCourse.FinishZ - player.z : player.z;
+        Furthest = Mathf.Max(Furthest, (Level - 1) * 4 + Mathf.Clamp(Mathf.RoundToInt(progress / 1.2f), 0, 4));
+        if (progress >= CrossingCourse.FinishZ - .22f)
         {
-            baseline = player.y;
-            timeOnIsland = 0;
-            onIsland = true;
+            Level++;
+            course.ResetCoins(!returning);
+            Hint = "Turn around for the next crossing.";
         }
-        timeOnIsland += dt;
-        Hint = timeOnIsland < .5f ? "Hold steady on the marker." : "Hop or lift the phone!";
-        if (timeOnIsland < .5f || player.y - baseline < .13f) return;
-        course.ShowCarrot(Collected++, false);
-        ForgetBaseline();
-        if (Collected == course.Carrots.Length)
-        {
-            State = Phase.Complete;
-            Hint = "Both carrots collected!";
-        }
+        else if (progress > .55f)
+            Hint = "Cross between cars. Follow a log across the river.";
+    }
+
+    void Hit(string reason)
+    {
+        State = Phase.Hit;
+        Hint = reason + " Return to the start to retry.";
     }
 }

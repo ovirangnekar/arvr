@@ -90,7 +90,7 @@ public sealed class CrossingGame : MonoBehaviour
             if (paused)
             {
                 floor = null;
-                round?.ForgetBaseline();
+
                 status = ARSession.state == ARSessionState.Unsupported
                     ? "AR unavailable. Check Google Play Services for AR."
                     : "Move the phone slowly and point at a well-lit floor.";
@@ -152,13 +152,22 @@ public sealed class CrossingGame : MonoBehaviour
         if (!raycasts.Raycast(new Vector2(Screen.width * .5f, Screen.height * .5f), hits,
             TrackableType.PlaneWithinPolygon)) return;
 
-        var candidate = planes.GetPlane(hits[0].trackableId);
         Vector3 forward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up);
-        if (candidate == null || candidate.alignment != PlaneAlignment.HorizontalUp ||
-            forward.sqrMagnitude < .02f) return;
-        floor = candidate;
-        placement = new Pose(hits[0].pose.position, Quaternion.LookRotation(forward));
-        status = "Face along a clear 3.2 m crossing. Place the start at the crosshair.";
+        if (forward.sqrMagnitude < .02f) return;
+        foreach (var hit in hits)
+        {
+            ARPlane candidate = planes.GetPlane(hit.trackableId);
+            Vector3 point = hit.pose.position;
+            float drop = view.transform.position.y - point.y;
+            if (candidate == null || candidate.alignment != PlaneAlignment.HorizontalUp ||
+                candidate.trackingState != TrackingState.Tracking || drop < .15f || hit.distance > 3f)
+                continue;
+            if (floor != null && point.y >= placement.position.y) continue;
+            floor = candidate;
+            placement = new Pose(point, Quaternion.LookRotation(forward.normalized));
+        }
+        if (floor != null) status = "Floor surface found. Face a clear 4.8 m path and place the start.";
+
     }
 
     void OnGUI()
@@ -169,8 +178,8 @@ public sealed class CrossingGame : MonoBehaviour
         float h = Screen.height / scale;
         var label = new GUIStyle(GUI.skin.label) { fontSize = 18, wordWrap = true };
         GUI.Box(new Rect(8, 8, Mathf.Min(w - 16, 640), 92), "");
-        string title = round == null ? "CARROT CROSSING" :
-            $"CARROT CROSSING    Level {round.Level}    Carrots {round.Collected}/2";
+        string title = round == null ? "LANTERN RUN" :
+            $"LANTERN RUN    Level {round.Level}    Coins {round.Collected}    Score {round.Furthest + round.Collected}";
         GUI.Label(new Rect(20, 13, w - 40, 28), title, label);
         GUI.Label(new Rect(20, 42, Mathf.Min(w - 40, 610), 56), status ?? round?.Hint ?? "", label);
         if (course == null)
@@ -179,15 +188,33 @@ public sealed class CrossingGame : MonoBehaviour
             if (floor != null && GUI.Button(new Rect(w / 2 - 100, h - 65, 200, 50), "Place crossing"))
             {
                 anchor = anchors.AttachAnchor(floor, placement);
-                if (anchor != null) StartCourse(anchor.transform);
+                if (anchor != null)
+                {
+                    // Set the start beneath the phone while keeping the floor anchor on the measured plane.
+                    Transform start = new GameObject("Crossing origin").transform;
+                    start.SetParent(anchor.transform, false);
+                    Vector3 position = view.transform.position;
+                    position.y = placement.position.y;
+                    start.SetPositionAndRotation(position, placement.rotation);
+                    StartCourse(start);
+                }
             }
+            return;
+        }
+        if (OnPhone && GUI.Button(new Rect(12, h - 56, 145, 44), "Rescan floor"))
+        {
+            if (anchor != null) Destroy(anchor.gameObject);
+            course = null;
+            round = null;
+            anchor = null;
+            floor = null;
             return;
         }
         if (!OnPhone)
             GUI.Box(new Rect(12, h - 40, 345, 30), "WASD / arrows to walk   |   Space to hop");
-        if (!paused && (round.State == CrossingRound.Phase.Hit || round.State == CrossingRound.Phase.Complete))
+        if (!paused && (round.State == CrossingRound.Phase.Hit))
         {
-            string action = round.State == CrossingRound.Phase.Complete ? "Next level" : "Try again";
+            const string action = "Try again";
             if (GUI.Button(new Rect(w - 170, h - 60, 155, 48), action)) round.Replay();
         }
     }

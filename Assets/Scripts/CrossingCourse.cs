@@ -2,66 +2,72 @@ using UnityEngine;
 
 public sealed class CrossingCourse
 {
-    public const float FinishZ = 3.2f;
-    public const float LaneSpacing = 1.6f;
+    public const float FinishZ = 4.8f;
+    public const float RiverZ = 3.6f;
+    public const float CarHalfWidth = .84f;
+    public const float LogHalfWidth = 1.12f;
     public readonly Transform Root;
-    public readonly Transform[] Cars = new Transform[2];
-    public readonly Transform[] Carrots = new Transform[2];
-    readonly Transform[] markers = new Transform[2];
-    static readonly Color Grass = new Color(.26f, .68f, .32f);
-    static readonly Color Orange = new Color(1f, .43f, .06f);
+    public readonly Transform[] Cars = new Transform[3];
+    public readonly Transform[] Logs = new Transform[3];
+    public readonly Transform[] Coins = new Transform[3];
 
     public CrossingCourse(Transform root, float eyeHeight)
     {
         Root = root;
-        for (int i = 0; i < 3; i++)
-            Box(root, "Safe footpath", new Vector3(0, .01f, i * LaneSpacing),
-                new Vector3(3.2f, .02f, .7f), Grass);
-
-        for (int lane = 0; lane < 2; lane++)
+        Box(root, "Road", new Vector3(0,.012f,1.2f), new Vector3(11,.024f,.95f), new Color(.19f,.21f,.25f));
+        Box(root, "River", new Vector3(0,.012f,RiverZ), new Vector3(11,.024f,.95f), new Color(.05f,.49f,.67f));
+        for (int stripe = -8; stripe <= 8; stripe++)
         {
-            float roadZ = LaneSpacing * (lane + .5f);
-            Box(root, "Road", new Vector3(0, .01f, roadZ), new Vector3(3.2f, .02f, .9f), Color.gray);
-            for (int stripe = -3; stripe <= 3; stripe++)
-                Box(root, "Lane marking", new Vector3(stripe * .45f, .027f, roadZ),
-                    new Vector3(.24f, .01f, .03f), Color.white);
-
-            Cars[lane] = Group(root, "Car");
-            Color paint = lane == 0 ? Color.red : new Color(.13f, .5f, 1f);
-            Box(Cars[lane], "Body", new Vector3(0, .18f, 0), new Vector3(.75f, .2f, .4f), paint);
-            Box(Cars[lane], "Cabin", new Vector3(0, .34f, 0), new Vector3(.4f, .15f, .34f), Color.cyan);
-            for (int axle = -1; axle <= 1; axle += 2)
-                for (int side = -1; side <= 1; side += 2)
-                    Box(Cars[lane], "Wheel", new Vector3(axle * .22f, .1f, side * .2f),
-                        new Vector3(.14f, .14f, .06f), Color.black);
-
-            float islandZ = (lane + 1) * LaneSpacing;
-            markers[lane] = Box(root, "Stand here", new Vector3(0, .032f, islandZ),
-                new Vector3(.48f, .014f, .48f), Orange);
-            Carrots[lane] = Group(root, "Carrot");
-            Carrots[lane].localPosition = new Vector3(0, eyeHeight + .28f, islandZ);
-            Box(Carrots[lane], "Root", Vector3.zero, new Vector3(.13f, .22f, .13f), Orange);
-            Box(Carrots[lane], "Tip", Vector3.down * .14f, new Vector3(.07f, .08f, .07f), Orange);
-            Box(Carrots[lane], "Leaves", Vector3.up * .15f, new Vector3(.1f, .12f, .07f), Grass);
+            Box(root, "Lane marking", new Vector3(stripe*.6f,.027f,1.2f), new Vector3(.28f,.01f,.035f), Color.white);
+            Box(root, "Water glint", new Vector3(stripe*.6f,.027f,RiverZ + Mathf.Sin(stripe)*.29f),
+                new Vector3(.22f,.01f,.032f), Color.cyan);
         }
-    }
 
-    // Run on a clock that stops during tracking loss or between rounds.
-    public void Animate(float seconds, int level)
-    {
-        float speed = Mathf.Min(.85f + .2f * (level - 1), 1.85f);
+        // Safe lanes have no mesh, so the camera shows the room floor through them.
         for (int i = 0; i < Cars.Length; i++)
         {
-            float x = Mathf.Repeat(seconds * speed + i * 1.4f, 4.2f) - 2.1f;
-            Cars[i].localPosition = new Vector3(i == 0 ? x : -x, 0, (i + .5f) * LaneSpacing);
-            Carrots[i].localRotation = Quaternion.Euler(0, seconds * 65, 12);
+            Cars[i] = Group(root,"Traffic");
+            Color paint = i == 0 ? new Color(.96f,.23f,.12f) : i == 1 ? new Color(1,.62f,.16f) : new Color(.12f,.65f,.71f);
+            Box(Cars[i],"Body",new Vector3(0,.31f,0),new Vector3(CarHalfWidth*2,.39f,.68f),paint);
+            Box(Cars[i],"Windows",new Vector3(-.1f,.61f,0),new Vector3(.85f,.31f,.56f),new Color(.5f,.8f,.9f));
+            Box(Cars[i],"Roof",new Vector3(-.1f,.79f,0),new Vector3(.87f,.07f,.58f),paint);
+            for (int side = -1; side <= 1; side += 2)
+                for (int axle = -1; axle <= 1; axle += 2)
+                    Box(Cars[i],"Wheel",new Vector3(axle*.51f,.15f,side*.34f),new Vector3(.29f,.29f,.12f),Color.black);
+
+            Logs[i] = Group(root,"Drifting log");
+            Box(Logs[i],"Wood",new Vector3(0,.11f,0),new Vector3(LogHalfWidth*2,.21f,.88f),new Color(.57f,.30f,.15f));
+            Box(Logs[i],"Bark stripe",new Vector3(0,.22f,0),new Vector3(2.08f,.025f,.12f),new Color(.83f,.53f,.3f));
+            Coins[i] = Group(root,"Coin");
+            Coins[i].localPosition = new Vector3(0,Mathf.Min(.95f,eyeHeight*.68f),i*2.4f);
+            Box(Coins[i],"Gold",Vector3.zero,new Vector3(.28f,.33f,.09f),new Color(1,.65f,.08f));
+            Box(Coins[i],"Coin face",Vector3.forward*.048f,new Vector3(.1f,.18f,.02f),new Color(1,.9f,.46f));
+        }
+
+        // The start marker indicates where to stand without adding a virtual floor.
+        for (int i = 0; i < 4; i++)
+        {
+            var marker = Box(root,"Start marker",Quaternion.Euler(0,i*90,0)*new Vector3(0,.02f,.32f),
+                new Vector3(.18f,.015f,.038f),new Color(1,.69f,.23f));
+            marker.localRotation = Quaternion.Euler(0,i*90,0);
         }
     }
 
-    public void ShowCarrot(int index, bool visible)
+    public void Animate(float seconds, int level)
     {
-        Carrots[index].gameObject.SetActive(visible);
-        markers[index].gameObject.SetActive(visible);
+        float difficulty = 1 + Mathf.Min(8,level-1)*.085f;
+        for (int i = 0; i < Cars.Length; i++)
+        {
+            Cars[i].localPosition = new Vector3(Mathf.Repeat(seconds*1.65f*difficulty+i*3.7f,11.1f)-5.55f,0,1.2f);
+            Logs[i].localPosition = new Vector3(Mathf.Repeat(i*2.8f-seconds*.68f*difficulty+1.1f,8.4f)-4.2f,0,RiverZ);
+            Coins[i].localRotation = Quaternion.Euler(0,seconds*105f,0);
+        }
+    }
+
+    public void ResetCoins(bool returning)
+    {
+        for (int i = 0; i < Coins.Length; i++)
+            Coins[i].gameObject.SetActive(i != (returning ? 2 : 0));
     }
 
     static Transform Group(Transform parent, string name)
