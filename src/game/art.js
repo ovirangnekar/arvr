@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {END,HALF_WIDTH} from './rules.js';
-const sides=[-1,1],postX=[-2.72,2.72],stripes=[-.25,0,.25],edges=[-.46,.46];
+const sides=[-1,1],postX=[-2.72,2.72],edges=[-.46,.46];
 const laneThickness=.022;
 const ink=0x252038,cream=0xffeab9,gold=0xffb832,teal=0x38ceb3;
 const temp=new T.Object3D(),color=new T.Color(),up=new T.Vector3(0,1,0);
@@ -70,11 +70,6 @@ export class Art {
           b.box(x,.62,z,.30,1.24,.30,teal);b.box(x,1.24,z,.4,.15,.4,ink);
           b.box(x,1.34,z,.31,.08,.31,gold);
         }
-        if(l.gate){
-          const top=game.rest-.14;
-          b.box(0,top+.17,z,1,.34,.30,ink);b.box(0,top+.17,z-.01,.94,.28,.31,gold);
-          for(const x of stripes)b.box(x,top+.17,z-.17,.08,.13,.02,cream);
-        }
       }else if(l.kind==='road'){
         // Box origins are at their centres. Put the visible top on local Y=0.
         b.box(0,-laneThickness/2,z,10.9,laneThickness,.98,0x444354);
@@ -99,7 +94,7 @@ export class Art {
         s.box(l.coinX,.006,z,.25,.005,.14,0xffffff);
       }
       if(l.kind==='safe')continue;
-      for(let k=0;k<3;k++){
+      for(let k=0;k<game.moverCount(l);k++){
         const x=game.mover(l,k),w=game.width(l,k),dir=l.speed>0?1:-1;
         if(l.kind==='river'){
           b.box(x,.11,z,w,.20,.83,0x80432e);b.box(x,.219,z,w-.12,.024,.72,0xbd7849);
@@ -140,7 +135,6 @@ export class Art {
     if(this.debug){
       const height=Math.max(.32,game.height);
       this.capsule.position.set(x,height/2+game.air,-z);this.capsule.scale.y=height/1.32;
-      for(let i=0;i<5;i++){const lane=game.lanes[i];if(lane.gate)d.box(0,game.rest+.03,lane.z,1,.34,.30,0xff2277);}
     }
     for(const p of this.particles){
       if(p.life<=0)continue;p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vy-=3.4*dt;

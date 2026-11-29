@@ -24,12 +24,14 @@ export class Run {
       const lane=this.lanes[i], logical=this.leg%2?4-i:i;
       lane.z=i*GAP;lane.kind=logical===1?(this.leg%3===2?'river':'road'):logical===3?(this.leg%3===2?'road':'river'):'safe';
       lane.speed=(logical===3?-.66:1.55)*(this.leg%2?-1:1)*(1+.07*Math.min(8,this.leg));
+      if(lane.kind==='road')lane.speed*=1.15;
       lane.coin=logical>0 && lane.kind==='safe';lane.coinX=logical===2?.92:0;
-      lane.gate=logical===2;lane.seed=(this.leg*2.31+i*1.47)%period;
+      lane.seed=(this.leg*2.31+i*1.47)%period;
     }
   }
   get score(){return this.furthest+this.coins;}
-  mover(lane,slot){return wrap(lane.seed+slot*period/3+this.t*lane.speed);}
+  moverCount(lane){return lane.kind==='road'?2:3;}
+  mover(lane,slot){return wrap(lane.seed+slot*period/this.moverCount(lane)+this.t*lane.speed);}
   width(lane,slot){return lane.kind==='river'?2.75:slot===1?2.45:1.78;}
   hop(){if(this.phase==='play' && this.air===0)this.velocity=3.2;}
   begin(){this.phase='play';this.rest=this.height;}
@@ -46,18 +48,15 @@ export class Run {
     if(Math.abs(x)>HALF_WIDTH+.18 || z<-.65 || z>END+.65){this.die('Outside the crossing');return;}
     const row=Math.min(4,Math.max(0,Math.round(z/GAP))),lane=this.lanes[row];
     const head=Math.max(lift+.32,height+this.air);
-    if(lane.gate && capsuleBox(x,z,lift,head,0,lane.z,.5,.15,this.rest-.14,this.rest+.20)){
-      this.die('Duck under the lantern or pass beside it');return;
-    }
     if(lane.kind==='road' && Math.abs(z-lane.z)<.33+RADIUS){
-      for(let slot=0;slot<3;slot++){
+      for(let slot=0;slot<this.moverCount(lane);slot++){
         if(capsuleBox(x,z,lift,head,this.mover(lane,slot),lane.z,this.width(lane,slot)/2,.33,0,slot===1?1.31:.86)){
           this.die('Traffic collision');return;
         }
       }
     }
     if(lane.kind==='river' && Math.abs(z-lane.z)<.48 && lift<.09){
-      for(let slot=0;slot<3;slot++){
+      for(let slot=0;slot<this.moverCount(lane);slot++){
         if(Math.abs(x-this.mover(lane,slot))<this.width(lane,slot)/2){this.contact=row;break;}
       }
       if(this.contact<0){this.die('Missed the log');return;}
