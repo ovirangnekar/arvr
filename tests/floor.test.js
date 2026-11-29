@@ -1,3 +1,4 @@
+import {PERIOD} from '../src/game/rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
@@ -352,11 +353,13 @@ test('the visible top of each road and river meets the measured floor', () => {
   const slabTops = [];
   const fixed = {
     box(x, y, z, width, height, depth) {
-      if (width === 10.9 && depth === .98) slabTops.push(y + height / 2);
+      if (width === PERIOD && depth === .98) slabTops.push(y + height / 2);
     },
     finish() {},
   };
-  Art.prototype.stage.call({ fixed }, new Run());
+  const posts={box(){},finish(){}};
+  fixed.setRows=()=>{};
+  Art.prototype.stage.call({fixed,posts,moving:fixed},new Run());
   assert.ok(slabTops.length>=2);
   assert.ok(slabTops.every(top=>top===0));
 });

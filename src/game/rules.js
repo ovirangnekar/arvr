@@ -2,7 +2,7 @@
 // between crossings, so the player can stop, observe, and choose a clear gap.
 export const GAP=1.2, END=32*GAP, HALF_WIDTH=2.4, RADIUS=.16, STEP=1/72;
 export const AR_GAP=1.6;
-const PERIOD=11;
+export const PERIOD=11;
 export function wrap(x){return ((x+PERIOD/2)%PERIOD+PERIOD)%PERIOD-PERIOD/2;}
 function capsuleBox(x,z,bottom,top,cx,cz,halfX,halfZ,low,high){
   const dx=Math.max(0,Math.abs(x-cx)-halfX),dz=Math.max(0,Math.abs(z-cz)-halfZ);

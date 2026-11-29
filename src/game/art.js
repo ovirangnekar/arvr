@@ -1,7 +1,9 @@
 import * as T from 'three';
-import {END} from './rules.js';
+import {END,PERIOD,HALF_WIDTH} from './rules.js';
 const sides=[-1,1],postX=[-2.72,2.72],edges=[-.46,.46];
 const laneThickness=.022;
+export const VIEW_DISTANCE=60;
+const sideCopies=Math.ceil((VIEW_DISTANCE+HALF_WIDTH)/PERIOD);
 const ink=0x252038,cream=0xffeab9,gold=0xffb832,teal=0x38ceb3;
 const temp=new T.Object3D(),color=new T.Color(),up=new T.Vector3(0,1,0);
 function pixels(){
@@ -25,6 +27,30 @@ class Batch {
   }
   finish(){this.mesh.count=this.count;this.mesh.instanceMatrix.needsUpdate=true;this.mesh.instanceColor.needsUpdate=true;this.count=0;}
 }
+// Every copy uses the centre tile's instance buffers, including live traffic positions.
+class LaneStrip extends Batch {
+  constructor(root,capacity,material){
+    super(root,capacity,material);
+    this.tiles=[];
+    for(let i=-sideCopies;i<=sideCopies;i++){
+      const tile=i===0?this.mesh:new T.InstancedMesh(this.mesh.geometry,material,0);
+      tile.instanceMatrix=this.mesh.instanceMatrix;tile.instanceColor=this.mesh.instanceColor;
+      tile.position.x=i*PERIOD;tile.frustumCulled=true;
+      if(i!==0)root.add(tile);
+      this.tiles.push(tile);
+    }
+  }
+  setRows(first,last){
+    // Account for a truck straddling the tile edge and the tallest instance.
+    const radius=Math.hypot(PERIOD/2+1.6,1,(last-first)/2+.6);
+    const bounds=new T.Sphere(new T.Vector3(0,.65,-(first+last)/2),radius);
+    for(const tile of this.tiles)tile.boundingSphere=bounds;
+  }
+  finish(){
+    super.finish();
+    for(const tile of this.tiles)tile.count=this.mesh.count;
+  }
+}
 export function board(width=256,height=72){
   const c=document.createElement('canvas');c.width=width;c.height=height;
   const g=c.getContext('2d'),tex=new T.CanvasTexture(c);tex.magFilter=T.NearestFilter;tex.minFilter=T.NearestFilter;tex.colorSpace=T.SRGBColorSpace;
@@ -43,7 +69,8 @@ export class Art {
   constructor(root,debug){
     this.root=root;this.debug=debug;this.stageStart=-1;
     this.mat=new T.MeshLambertMaterial({map:pixels(),flatShading:true});
-    this.fixed=new Batch(root,700,this.mat);this.moving=new Batch(root,500,this.mat);
+    this.fixed=new LaneStrip(root,400,this.mat);this.moving=new LaneStrip(root,500,this.mat);
+    this.posts=new Batch(root,66,this.mat);this.effects=new Batch(root,64,this.mat);
     this.pet=new Batch(root,30,this.mat);this.pet.mesh.layers.set(3);
     this.capsule=new T.Mesh(new T.CapsuleGeometry(.16,1,3,8),new T.MeshBasicMaterial({wireframe:true,color:0x18e5e8}));
     root.add(this.capsule);this.capsule.visible=debug;
@@ -63,25 +90,29 @@ export class Art {
   stage(game){
     const b=this.fixed;
     this.stageStart=Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2));
-    for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
+    const end=Math.min(game.lanes.length,this.stageStart+11);
+    this.fixed.setRows(game.lanes[this.stageStart].z,game.lanes[end-1].z);
+    this.moving.setRows(game.lanes[this.stageStart].z,game.lanes[end-1].z);
+    for(let i=this.stageStart;i<end;i++){
       const l=game.lanes[i],z=l.z;
       if(l.kind==='safe'){
         // Nothing is drawn beneath the player on safe lanes.
+        const b=this.posts;
         for(const x of postX){
           b.box(x,.62,z,.30,1.24,.30,teal);b.box(x,1.24,z,.4,.15,.4,ink);
           b.box(x,1.34,z,.31,.08,.31,gold);
         }
       }else if(l.kind==='road'){
         // Box origins are at their centres. Put the visible top on local Y=0.
-        b.box(0,-laneThickness/2,z,10.9,laneThickness,.98,0x444354);
+        b.box(0,-laneThickness/2,z,PERIOD,laneThickness,.98,0x444354);
         for(let n=-7;n<=7;n++)b.box(n*.7,.001,z,.33,.002,.027,cream);
-        for(const edge of edges)b.box(0,.001,z+edge,10.9,.002,.018,gold);
+        for(const edge of edges)b.box(0,.001,z+edge,PERIOD,.002,.018,gold);
       }else{
-        b.box(0,-laneThickness/2,z,10.9,laneThickness,.98,0x278eae);
+        b.box(0,-laneThickness/2,z,PERIOD,laneThickness,.98,0x278eae);
         for(let n=-12;n<=12;n++)b.box(n*.42,.001,z+Math.sin(n*7)*.32,.16,.002,.025,0x91e4e1);
       }
     }
-    b.finish();this.gap=game.gap;this.rest=game.rest;
+    b.finish();this.posts.finish();this.gap=game.gap;this.rest=game.rest;
   }
   draw(game,dt,eye){
     if(this.gap!==game.gap||this.stageStart!==Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2))||this.rest!==game.rest)this.stage(game);
@@ -89,6 +120,7 @@ export class Art {
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;
       if(l.coin){
+        const b=this.effects;
         const spin=game.t*2.8+i,y=.86+.07*Math.sin(spin);
         b.box(l.coinX,y,z,.27,.32,.09,ink,spin);b.box(l.coinX,y,z,.24,.27,.115,gold,spin);
         b.box(l.coinX,y,z,.065,.17,.13,cream,spin);
@@ -140,18 +172,17 @@ export class Art {
     }
     for(const p of this.particles){
       if(p.life<=0)continue;p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vy-=3.4*dt;
-      b.box(p.x,p.y,p.z,.045,.05,.045,gold,p.life*7);
+      this.effects.box(p.x,p.y,p.z,.045,.05,.045,gold,p.life*7);
     }
     this.popTime-=dt;this.popup.visible=this.popTime>0;
     if(this.popup.visible){this.popup.position.y+=dt*.35;this.popup.lookAt(eye);}
-    b.finish();s.finish();pet.finish();d.finish();
+    b.finish();this.effects.finish();s.finish();pet.finish();d.finish();
   }
 }
 export function room(scene){
   const group=new T.Group();scene.add(group);
-  const b=new Batch(group,250,new T.MeshLambertMaterial({flatShading:true}));
-  b.box(0,-.05,END/2,25,.09,END+8,0xd4c3af);
-  for(let x=-12;x<=12;x++)b.box(x,-.001,END/2,.009,.002,END+8,0xa69d99);
-  for(let z=0;z<=END+2;z++)b.box(0,-.001,z,25,.002,.009,0xa69d99);
-  b.finish();return group;
+  const ground=new T.Mesh(new T.PlaneGeometry(VIEW_DISTANCE*3,END+VIEW_DISTANCE*3),
+    new T.MeshLambertMaterial({color:0xd4cbb2}));
+  ground.rotation.x=-Math.PI/2;ground.position.set(0,-.025,-END/2);
+  group.add(ground);return group;
 }
