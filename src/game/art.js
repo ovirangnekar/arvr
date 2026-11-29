@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {END,GAP} from './rules.js';
+import {END} from './rules.js';
 const sides=[-1,1],postX=[-2.72,2.72],edges=[-.46,.46];
 const laneThickness=.022;
 const ink=0x252038,cream=0xffeab9,gold=0xffb832,teal=0x38ceb3;
@@ -47,9 +47,9 @@ export class Art {
     this.pet=new Batch(root,30,this.mat);this.pet.mesh.layers.set(3);
     this.capsule=new T.Mesh(new T.CapsuleGeometry(.16,1,3,8),new T.MeshBasicMaterial({wireframe:true,color:0x18e5e8}));
     root.add(this.capsule);this.capsule.visible=debug;
-    this.debugBatch=new Batch(root,30,new T.MeshBasicMaterial({wireframe:true,transparent:true,opacity:.85}));
+    this.debugBatch=new Batch(root,48,new T.MeshBasicMaterial({wireframe:true,transparent:true,opacity:.85}));
     const shadowMat=new T.MeshBasicMaterial({color:0x21172e,transparent:true,opacity:.25,depthWrite:false});
-    this.shadows=new Batch(root,24,shadowMat);
+    this.shadows=new Batch(root,48,shadowMat);
     this.particles=Array.from({length:24},()=>({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0}));
     this.popup=board(110,32);root.add(this.popup);this.popup.visible=false;this.popTime=0;
   }
@@ -62,7 +62,7 @@ export class Art {
   }
   stage(game){
     const b=this.fixed;
-    this.stageStart=Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/GAP)-2));
+    this.stageStart=Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2));
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;
       if(l.kind==='safe'){
@@ -81,10 +81,10 @@ export class Art {
         for(let n=-12;n<=12;n++)b.box(n*.42,.001,z+Math.sin(n*7)*.32,.16,.002,.025,0x91e4e1);
       }
     }
-    b.finish();this.rest=game.rest;
+    b.finish();this.gap=game.gap;this.rest=game.rest;
   }
   draw(game,dt,eye){
-    if(this.stageStart!==Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/GAP)-2))||this.rest!==game.rest)this.stage(game);
+    if(this.gap!==game.gap||this.stageStart!==Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2))||this.rest!==game.rest)this.stage(game);
     const b=this.moving,s=this.shadows,d=this.debugBatch;
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;

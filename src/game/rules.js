@@ -1,6 +1,7 @@
 // A forward-only course. Hazards repeat in bounded patterns with a safe bank
 // between crossings, so the player can stop, observe, and choose a clear gap.
 export const GAP=1.2, END=32*GAP, HALF_WIDTH=2.4, RADIUS=.16, STEP=1/72;
+export const AR_GAP=1.6;
 const PERIOD=11;
 export function wrap(x){return ((x+PERIOD/2)%PERIOD+PERIOD)%PERIOD-PERIOD/2;}
 function capsuleBox(x,z,bottom,top,cx,cz,halfX,halfZ,low,high){
@@ -11,16 +12,20 @@ function capsuleBox(x,z,bottom,top,cx,cz,halfX,halfZ,low,high){
 }
 export class Run {
   constructor(seed=Math.floor(Math.random()*0x7fffffff)){
-    this.seed=seed;this.lanes=Array.from({length:33},()=>({}));this.reset();
+    this.seed=seed;this.lanes=[];this.reset();
   }
-  reset(){
+  reset(gap=this.gap??GAP){
+    // Keep the finish at the same physical distance in both modes.
+    this.gap=gap;
+    const rows=Math.round(END/gap)+1;
+    if(this.lanes.length!==rows)this.lanes=Array.from({length:rows},()=>({}));
     this.furthest=0;this.coins=0;this.t=0;this.phase='start';this.message='';
     this.air=0;this.velocity=0;this.event='';this.contact=-1;
     this.x=0;this.z=0;this.height=1.52;this.rest=1.52;this.motion=0;
     for(let i=0;i<this.lanes.length;i++){
       const lane=this.lanes[i],section=Math.floor(i/4);
       const r=(n)=>{let x=(this.seed+i*374761393+n*668265263)|0;x=Math.imul(x^(x>>>13),1274126177);return ((x^(x>>>16))>>>0)/4294967296;};
-      lane.z=i*GAP;
+      lane.z=i*this.gap;
       lane.kind=i%4===0?'safe':i%4===2?'river':r(1)<.24?'river':'road';
       lane.speed=lane.kind==='river'?(r(2)<.5?-1:1)*(.38+r(3)*.20):
         (r(2)<.5?-1:1)*(.95+r(3)*.65)*(1+Math.min(section,10)*.018);
@@ -28,14 +33,15 @@ export class Run {
       lane.seed=r(5)*PERIOD;
       lane.coin=lane.kind==='safe'&&i>0&&i<this.lanes.length-1;
       lane.coinX=r(6)<.5?-.85:.85;
-      // Only the third log can have spikes. Two plain logs remain available.
-      lane.spiked=lane.kind==='river'&&r(7)<.5?2:-1;
+      // Beginner rivers are all safe logs. Later, only four-log sets can have a spike.
+      if(lane.kind==='river')lane.count=r(8)<.5?3:4;
+      lane.spiked=lane.kind==='river'&&section>=2&&lane.count===4&&r(7)<.5?Math.floor(r(9)*4):-1;
     }
   }
   get score(){return this.furthest+this.coins;}
   moverCount(lane){return lane.count;}
   mover(lane,slot){return wrap(lane.seed+slot*PERIOD/lane.count+this.t*lane.speed);}
-  width(lane,slot){return lane.kind==='river'?2.75:slot===1?2.45:1.78;}
+  width(lane,slot){return lane.kind==='river'?(lane.count===4?2.20:2.75):slot===1?2.45:1.78;}
   hop(){if(this.phase==='play'&&this.air===0)this.velocity=3.2;}
   begin(){this.phase='play';this.rest=this.height;}
   die(reason){this.phase='dead';this.message=reason;this.event='dead';}
@@ -48,7 +54,7 @@ export class Run {
     if(this.air===0)this.velocity=0;
     const lift=Math.max(this.air,height-this.rest,0);
     if(Math.abs(x)>HALF_WIDTH+.18||z<-.65||z>END+.65){this.die('Outside the crossing');return;}
-    const row=Math.min(this.lanes.length-1,Math.max(0,Math.round(z/GAP))),lane=this.lanes[row];
+    const row=Math.min(this.lanes.length-1,Math.max(0,Math.round(z/this.gap))),lane=this.lanes[row];
     const head=Math.max(lift+.32,height+this.air);
     if(lane.kind==='road'&&Math.abs(z-lane.z)<.33+RADIUS){
       for(let slot=0;slot<lane.count;slot++){

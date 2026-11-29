@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Run,STEP,GAP,END,HALF_WIDTH} from '../src/game/rules.js';
+import {Run,STEP,GAP,AR_GAP,END,HALF_WIDTH} from '../src/game/rules.js';
 function start(seed=42){const game=new Run(seed);game.begin();return game;}
 test('crossing is a reproducible forward course with safe banks and finish',()=>{
  const a=start(),b=start();assert.equal(END,38.4);assert.deepEqual(a.lanes,b.lanes);
@@ -24,7 +24,8 @@ test('random road frequencies and speed vary without occupying the whole lane',(
 test('every river always has two unspiked logs, and spikes are lethal',()=>{
  const g=start();
  for(const lane of g.lanes.filter(l=>l.kind==='river')){
-  assert.equal(lane.count,3);assert.ok(lane.spiked===-1||lane.spiked===2);
+  assert.ok(lane.count===3||lane.count===4);
+  assert.ok(lane.count-Number(lane.spiked>=0)>=3);
   const safe=[0,1].map(slot=>g.mover(lane,slot));
   assert.ok(safe.every(x=>Number.isFinite(x)));
  }
@@ -34,7 +35,7 @@ test('every river always has two unspiked logs, and spikes are lethal',()=>{
  assert.equal(g.message,'Spiked log');
  const safe=start();
  const same=safe.lanes[river.z/GAP];
- same.seed=0;safe.tick(0,same.z,1.52,STEP);
+ same.seed=-(same.spiked===0?1:0)*11/same.count;safe.tick(0,same.z,1.52,STEP);
  assert.equal(safe.phase,'play');assert.equal(safe.contact,river.z/GAP);
 });
 test('traffic contact, coin pickup and boundary still work',()=>{
@@ -48,4 +49,13 @@ test('traffic contact, coin pickup and boundary still work',()=>{
 test('virtual hop retains gravity',()=>{
  const g=start();g.hop();for(let i=0;i<15;i++)g.tick(0,0,1.52,STEP);assert.ok(g.air>.3);
  for(let i=0;i<100;i++)g.tick(0,0,1.52,STEP);assert.equal(g.air,0);
+});
+
+test('AR has wider banks through retry and keeps the same finish',()=>{
+ const g=start();g.reset(AR_GAP);g.reset();
+ assert.equal(g.lanes[1].z,1.6);
+ assert.ok(Math.abs(g.lanes.at(-1).z-END)<1e-8);
+ assert.ok(g.lanes.slice(0,8).every(l=>l.spiked===-1));
+ g.begin();g.tick(0,END,1.52,STEP);assert.equal(g.phase,'won');
+ g.reset(GAP);assert.equal(g.lanes[1].z,1.2);
 });

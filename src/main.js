@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Run,STEP,END} from './game/rules.js';
+import {Run,STEP,GAP,AR_GAP} from './game/rules.js';
 import {Art,room,board} from './game/art.js';
 import {Floor} from './ar/floor.js';
 import {Synth} from './audio/synth.js';
@@ -89,7 +89,7 @@ canvas.onlostpointercapture=()=>drag=null;
 $('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button'))e.preventDefault();});
 function recalibrate(){
   floor.reset();placing=true;waiting=false;placeRequested=false;tracked=false;
-  game.reset();bank=0;root.visible=false;reticle.visible=false;pip.visible=false;
+  game.reset(AR_GAP);bank=0;root.visible=false;reticle.visible=false;pip.visible=false;
   $('rescan').hidden=!floor.offerRescan;$('action').disabled=true;
 }
 function onSpaceReset(event){
@@ -136,7 +136,7 @@ function endAR(){
   floor.space?.removeEventListener('reset',onSpaceReset);placeRequested=false;
   floor.dispose();session=null;placing=false;waiting=false;wasXR=false;tracked=true;studio.visible=true;
   root.matrixAutoUpdate=true;root.matrix.identity();root.visible=true;root.updateMatrixWorld(true);
-  reticle.visible=false;trackingSign.visible=false;$('rescan').hidden=true;$('exit').hidden=true;$('enter').disabled=false;game.reset();intro();resize();
+  reticle.visible=false;trackingSign.visible=false;$('rescan').hidden=true;$('exit').hidden=true;$('enter').disabled=false;game.reset(GAP);intro();resize();
 }
 function pulse(strength){
   if(!session)return;
