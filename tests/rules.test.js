@@ -1,48 +1,51 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Run,STEP,GAP,END} from '../src/game/rules.js';
-function start(){const g=new Run();g.begin();return g;}
-test('a car ends the run and retry clears score',()=>{const g=start(),l=g.lanes[1];g.tick(g.mover(l,0),l.z,1.52,STEP);assert.equal(g.phase,'dead');g.reset();assert.equal(g.score,0);});
-test('clear river water drowns, a supported rider drifts',()=>{
- const g=start(),l=g.lanes[3];l.seed=0;g.tick(0,l.z,1.52,STEP);assert.equal(g.contact,3);
- g.tick(g.x,l.z,1.52,STEP,true);assert.ok(g.x<0);
- g.tick(1.8,l.z,1.52,STEP);assert.equal(g.message,'Missed the log');
+import {Run,STEP,GAP,END,HALF_WIDTH} from '../src/game/rules.js';
+function start(seed=42){const game=new Run(seed);game.begin();return game;}
+test('crossing is a reproducible forward course with safe banks and finish',()=>{
+ const a=start(),b=start();assert.equal(END,96);assert.deepEqual(a.lanes,b.lanes);
+ assert.equal(a.lanes.length,81);assert.equal(a.lanes[0].kind,'safe');
+ for(let i=0;i<81;i+=4)assert.equal(a.lanes[i].kind,'safe');
+ a.tick(0,END,1.52,STEP);assert.equal(a.phase,'won');assert.equal(a.furthest,80);
+ a.tick(0,END,1.52,STEP);assert.equal(a.event,'');
+ a.reset();assert.equal(a.phase,'start');assert.equal(a.coins,0);
 });
-test('coin counts once and score retains furthest progress',()=>{
- const g=start();g.tick(.92,2*GAP,1.52,STEP);g.tick(.92,2*GAP,1.52,STEP);assert.equal(g.score,3);assert.equal(g.coins,1);
- g.tick(0,0,1.52,STEP);assert.equal(g.score,3);
+test('random road frequencies and speed vary without occupying the whole lane',()=>{
+ const seen=new Set(),g=start();
+ for(const lane of g.lanes.filter(l=>l.kind==='road')){
+  seen.add(lane.count);
+  assert.ok(Math.abs(lane.speed)>=.95);
+  assert.ok(Math.abs(lane.speed)<2.3);
+  const gap=11/lane.count-g.width(lane,1);
+  assert.ok(gap>=1.2);
+ }
+ assert.deepEqual([...seen].sort(),[2,3]);
 });
-test('middle island remains clear at standing height',()=>{
- const g=start();g.tick(0,2*GAP,1.52,STEP);assert.equal(g.phase,'play');
+test('every river always has two unspiked logs, and spikes are lethal',()=>{
+ const g=start();
+ for(const lane of g.lanes.filter(l=>l.kind==='river')){
+  assert.equal(lane.count,3);assert.ok(lane.spiked===-1||lane.spiked===2);
+  const safe=[0,1].map(slot=>g.mover(lane,slot));
+  assert.ok(safe.every(x=>Number.isFinite(x)));
+ }
+ const river=g.lanes.find(l=>l.kind==='river'&&l.spiked>=0);
+ river.seed=-river.spiked*11/river.count;
+ g.tick(0,river.z,1.52,STEP);
+ assert.equal(g.message,'Spiked log');
+ const safe=start();
+ const same=safe.lanes[river.z/GAP];
+ same.seed=0;safe.tick(0,same.z,1.52,STEP);
+ assert.equal(safe.phase,'play');assert.equal(safe.contact,river.z/GAP);
 });
-test('rounds reverse at the safe endpoint and can continue indefinitely',()=>{
- const g=start();for(let leg=0;leg<100;leg++){g.tick(0,leg%2?0:END,1.52,STEP);assert.equal(g.leg,leg+1);}
- assert.equal(g.furthest,400);
+test('traffic contact, coin pickup and boundary still work',()=>{
+ const g=start(),road=g.lanes.find(l=>l.kind==='road');
+ g.tick(g.mover(road,0),road.z,1.52,STEP);assert.equal(g.message,'Traffic collision');
+ const pickup=start(),bank=pickup.lanes.find(l=>l.coin);
+ pickup.tick(bank.coinX,bank.z,1.52,STEP);pickup.tick(bank.coinX,bank.z,1.52,STEP);
+ assert.equal(pickup.coins,1);
+ const bounds=start();bounds.tick(HALF_WIDTH+1,0,1.52,STEP);assert.equal(bounds.phase,'dead');
 });
-test('tap hop uses fixed gravity and returns to the floor',()=>{
+test('virtual hop retains gravity',()=>{
  const g=start();g.hop();for(let i=0;i<15;i++)g.tick(0,0,1.52,STEP);assert.ok(g.air>.3);
  for(let i=0;i<100;i++)g.tick(0,0,1.52,STEP);assert.equal(g.air,0);
-});
-
-test('roads have larger gaps and faster traffic while rivers retain their spacing and speed',()=>{
- const g=start();
- for(let leg=0;leg<6;leg++){
-  g.leg=leg;g.configure();g.t=0;
-  for(let i=0;i<5;i++){
-   const lane=g.lanes[i],logical=leg%2?4-i:i;
-   if(lane.kind==='safe')continue;
-   const originalSpeed=(logical===3?-.66:1.55)*(leg%2?-1:1)*(1+.07*leg);
-   const road=lane.kind==='road';
-   assert.equal(g.moverCount(lane),road?2:3);
-   assert.ok(Math.abs(lane.speed-originalSpeed*(road?1.15:1))<1e-10);
-   const spacing=((g.mover(lane,1)-g.mover(lane,0))%11+11)%11;
-   assert.ok(Math.abs(spacing-(road?5.5:11/3))<1e-10);
-   if(road){
-    assert.ok(Math.abs(lane.speed)/spacing<Math.abs(originalSpeed)/(11/3));
-    g.phase='play';g.tick(g.mover(lane,1),lane.z,1.52,STEP);
-    assert.equal(g.phase,'dead');
-    g.t=0;
-   }
-  }
- }
 });

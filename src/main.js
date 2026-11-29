@@ -20,7 +20,7 @@ const menu=board(264,84),selector=board(28,20);menu.add(selector);selector.posit
 selector.userData.write('>');root.add(menu);
 const reticle=new T.Mesh(new T.RingGeometry(.13,.16,32),new T.MeshBasicMaterial({color:0xffbd42,side:T.DoubleSide}));
 reticle.geometry.rotateX(-Math.PI/2);reticle.matrixAutoUpdate=false;scene.add(reticle);reticle.visible=false;
-const grid=new T.GridHelper(5,20,0xf49f4a,0x55d4d0);root.add(grid);grid.position.z=-END/2;grid.visible=debug;
+const grid=new T.GridHelper(12,24,0xf49f4a,0x55d4d0);root.add(grid);grid.position.z=-6;grid.visible=debug;
 // The spectator camera draws to a pooled texture. Its view includes the animal;
 // the first-person camera omits that layer. Neither captures a real bystander.
 const observer=new T.PerspectiveCamera(47,1.6,.05,42);observer.layers.enable(3);
@@ -60,7 +60,7 @@ function action(){
     placeRequested=floor.valid;
     return;
   }
-  if(game.phase==='dead'){retry();return;}
+  if(game.phase==='dead'||game.phase==='won'){retry();return;}
   if(waiting)return;
   if(game.phase==='start'){if(session)game.height=inputHead.y;game.begin();previous.copy(inputHead);showMenu('','');}else if(game.air===0){game.hop();audio.note(71,.10,game.x,game.z,.2);}
 }
@@ -148,14 +148,13 @@ function pulse(strength){
 function feedback(){
   if(!game.event)return;
   if(game.event==='dead'){
-    art.burst(game.x,.45,game.z,'CRASH');audio.note(37,.4,game.x,game.z,.6);pulse(.65);
-    menu.position.set(game.x,game.height+.08,-game.z-(game.leg%2?-1:1)*1.7);
-    menu.rotation.y=game.leg%2?Math.PI:0;showMenu('RUN OVER','SCORE '+game.score+'   /   RETRY');
+    art.burst(game.x,.45,game.z,game.phase==='won'?'FINISH':'CRASH');audio.note(game.phase==='won'?84:37,.4,game.x,game.z,.6);pulse(.65);
+    menu.position.set(game.x,game.height+.08,-game.z-1.7);
+    menu.rotation.y=0;showMenu(game.phase==='won'?'COURSE COMPLETE':'RUN OVER','SCORE '+game.score+'   /   RETRY');
   }else{
-    const turn=game.event==='turn';art.burst(game.x,.95,game.z,turn?'TURN 180':'+1 COIN');
-    audio.note(turn?79:86,.19,game.x,game.z);pulse(.2);
-    if(turn && !session)yaw+=Math.PI;
-    game.message=turn?'Turn around. The next crossing runs back through the room.':'Coin collected';
+    art.burst(game.x,.95,game.z,'+1 COIN');
+    audio.note(86,.19,game.x,game.z);pulse(.2);
+    game.message='Coin collected';
   }
 }
 function physics(dt){
@@ -222,10 +221,10 @@ function frame(ms,frameXR){
   }
   if(!placing){art.draw(game,dt,eye);audio.update(game,session?xrHeading:-yaw);}
   selector.visible=Math.floor(ms/430)%2===0;
-  if(game.phase==='dead' && menu.visible){menu.position.copy(eye);root.worldToLocal(menu.position);
+  if((game.phase==='dead'||game.phase==='won') && menu.visible){menu.position.copy(eye);root.worldToLocal(menu.position);
     const a=session?xrHeading:-yaw;menu.position.x+=Math.sin(a)*1.6;menu.position.z-=Math.cos(a)*1.6;menu.lookAt(eye);}
   if(ms-lastPip>85 && !placing){
-    lastPip=ms;const reverse=game.leg%2?-1:1;
+    lastPip=ms;const reverse=1;
     observer.position.set(game.x+1.1,2.25,-game.z+reverse*2.05);root.localToWorld(observer.position);
     vec.set(game.x,.34,-game.z);root.localToWorld(vec);observer.lookAt(vec);
     const old=renderer.getRenderTarget();const enabled=renderer.xr.enabled;
@@ -250,10 +249,10 @@ function frame(ms,frameXR){
   renderer.render(scene,camera);
   stableFrames++;fpsTime+=frameSeconds;if(fpsTime>=.5){fps=Math.round(stableFrames/fpsTime);stableFrames=0;fpsTime=0;}
   if(ms>=uiAt){
-    uiAt=ms+180;$('rescan').hidden=!session||!floor.offerRescan;$('hud').textContent='Lane '+game.furthest+'  ·  Coins '+game.coins+'  ·  Score '+game.score;
+    uiAt=ms+180;$('rescan').hidden=!session||!floor.offerRescan;$('hud').textContent='Lane '+game.furthest+'/'+(game.lanes.length-1)+'  ·  Time '+Math.floor(game.t/60)+':'+String(Math.floor(game.t%60)).padStart(2,'0')+'  ·  Score '+game.score;
     $('hint').textContent=placing?floor.label:
-      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'?game.message:game.phase==='start'?'Mica the lantern jerboa':game.leg%2?'Return crossing · follow the logs':'Cross the traffic · ride the logs';
-    $('action').textContent=placing?'Place start':game.phase==='dead'?'Retry':game.phase==='start'?'Start run':'Hop';
+      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'||game.phase==='won'?game.message:game.phase==='start'?'Begin the crossing':'Keep going · avoid spiked logs and traffic';
+    $('action').textContent=placing?'Place start':game.phase==='dead'||game.phase==='won'?'Retry':game.phase==='start'?'Start run':'Hop';
     $('action').disabled=(placing&&!floor.valid)||waiting;
     if(debug){$('debug').hidden=false;$('debug').textContent=fps+' FPS · 72 Hz physics\n'+(session?floor.diagnostic:'Simulator')+' · '+(renderer.xr.hasDepthSensing()?'depth active':'no depth');}
   }

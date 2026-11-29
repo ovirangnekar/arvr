@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {END,HALF_WIDTH} from './rules.js';
+import {END,GAP} from './rules.js';
 const sides=[-1,1],postX=[-2.72,2.72],edges=[-.46,.46];
 const laneThickness=.022;
 const ink=0x252038,cream=0xffeab9,gold=0xffb832,teal=0x38ceb3;
@@ -41,9 +41,9 @@ export function board(width=256,height=72){
 }
 export class Art {
   constructor(root,debug){
-    this.root=root;this.debug=debug;this.leg=-1;
+    this.root=root;this.debug=debug;this.stageStart=-1;
     this.mat=new T.MeshLambertMaterial({map:pixels(),flatShading:true});
-    this.fixed=new Batch(root,340,this.mat);this.moving=new Batch(root,400,this.mat);
+    this.fixed=new Batch(root,700,this.mat);this.moving=new Batch(root,500,this.mat);
     this.pet=new Batch(root,30,this.mat);this.pet.mesh.layers.set(3);
     this.capsule=new T.Mesh(new T.CapsuleGeometry(.16,1,3,8),new T.MeshBasicMaterial({wireframe:true,color:0x18e5e8}));
     root.add(this.capsule);this.capsule.visible=debug;
@@ -62,7 +62,8 @@ export class Art {
   }
   stage(game){
     const b=this.fixed;
-    for(let i=0;i<5;i++){
+    this.stageStart=Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/GAP)-2));
+    for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;
       if(l.kind==='safe'){
         // Nothing is drawn beneath the player on safe lanes.
@@ -80,12 +81,12 @@ export class Art {
         for(let n=-12;n<=12;n++)b.box(n*.42,.001,z+Math.sin(n*7)*.32,.16,.002,.025,0x91e4e1);
       }
     }
-    b.finish();this.leg=game.leg;this.rest=game.rest;
+    b.finish();this.rest=game.rest;
   }
   draw(game,dt,eye){
-    if(this.leg!==game.leg||this.rest!==game.rest)this.stage(game);
+    if(this.stageStart!==Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/GAP)-2))||this.rest!==game.rest)this.stage(game);
     const b=this.moving,s=this.shadows,d=this.debugBatch;
-    for(let i=0;i<5;i++){
+    for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;
       if(l.coin){
         const spin=game.t*2.8+i,y=.86+.07*Math.sin(spin);
@@ -99,6 +100,7 @@ export class Art {
         if(l.kind==='river'){
           b.box(x,.11,z,w,.20,.83,0x80432e);b.box(x,.219,z,w-.12,.024,.72,0xbd7849);
           for(const side of sides)b.box(x+side*(w/2-.19),.14,z,.10,.23,.85,0xe6b774);
+          if(l.spiked===k)for(let spike=-1;spike<=1;spike++)b.box(x+spike*.42,.32,z,.16,.25,.28,0xef7056);
         }else{
           const paint=k===0?0xe95a40:k===1?0xffbc40:teal;
           b.box(x,.34,z,w,.38,.66,paint);b.box(x,.19,z,w+.015,.075,.67,ink);
@@ -147,16 +149,9 @@ export class Art {
 }
 export function room(scene){
   const group=new T.Group();scene.add(group);
-  const b=new Batch(group,160,new T.MeshLambertMaterial({flatShading:true}));
-  b.box(0,-.05,2,25,.09,24,0xd4c3af);
-  for(let n=-12;n<=12;n++){b.box(n,-.001,2,.009,.002,24,0xa69d99);b.box(0,-.001,n,25,.002,.009,0xa69d99);}
-  for(const side of sides)b.box(side*12,3,2,.12,6,24,0xb4b4bc);
-  for(const back of [-9,13]){
-    b.box(0,3,back,24,6,.13,0xd9caba);
-    for(let i=-4;i<=4;i++){
-      b.box(i*2.5,3.25,back-Math.sign(back)*.1,2.27,2.9,.08,0x99bdc7);
-      b.box(i*2.5,3.35,back-Math.sign(back)*.16,2.27,.07,.04,cream);
-    }
-  }
+  const b=new Batch(group,250,new T.MeshLambertMaterial({flatShading:true}));
+  b.box(0,-.05,END/2,25,.09,END+8,0xd4c3af);
+  for(let x=-12;x<=12;x++)b.box(x,-.001,END/2,.009,.002,END+8,0xa69d99);
+  for(let z=0;z<=END+2;z++)b.box(0,-.001,z,25,.002,.009,0xa69d99);
   b.finish();return group;
 }

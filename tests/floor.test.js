@@ -357,7 +357,8 @@ test('the visible top of each road and river meets the measured floor', () => {
     finish() {},
   };
   Art.prototype.stage.call({ fixed }, new Run());
-  assert.deepEqual(slabTops, [0, 0]);
+  assert.ok(slabTops.length>=2);
+  assert.ok(slabTops.every(top=>top===0));
 });
 
 test('a mapped floor outside the camera aim blocks tabletop placement', () => {
