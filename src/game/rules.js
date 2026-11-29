@@ -16,7 +16,7 @@ export class Run {
   reset(){
     this.leg=0;this.furthest=0;this.coins=0;this.t=0;this.phase='start';this.message='';
     this.air=0;this.velocity=0;this.duck=false;this.event='';this.contact=-1;
-    this.x=0;this.z=0;this.height=1.52;this.rest=1.52;this.motion=0;this.coinAt=-1;
+    this.x=0;this.z=0;this.heading=0;this.height=1.52;this.rest=1.52;this.motion=0;this.coinAt=-1;
     this.configure();
   }
   configure(){
@@ -25,7 +25,7 @@ export class Run {
       lane.z=i*GAP;lane.kind=logical===1?(this.leg%3===2?'river':'road'):logical===3?(this.leg%3===2?'road':'river'):'safe';
       lane.speed=(logical===3?-.66:1.55)*(this.leg%2?-1:1)*(1+.07*Math.min(8,this.leg));
       lane.coin=logical>0 && lane.kind==='safe';lane.coinX=logical===2?.92:0;
-      lane.gate=logical===2;lane.seed=(this.leg*2.31+i*1.47)%period;
+      lane.seed=(this.leg*2.31+i*1.47)%period;
     }
   }
   get score(){return this.furthest+this.coins;}
@@ -38,7 +38,9 @@ export class Run {
     this.event='';if(this.phase!=='play')return;
     if(carry && this.contact>=0)x+=this.lanes[this.contact].speed*dt;
     this.contact=-1;this.t+=dt;
-    this.motion+=Math.hypot(x-this.x,z-this.z);
+    const dx=x-this.x,dz=z-this.z;
+    if(Math.hypot(dx,dz)>.001)this.heading=Math.atan2(-dx,dz);
+    this.motion+=Math.hypot(dx,dz);
     this.x=x;this.z=z;this.height=height;
     this.velocity-=9.8*dt;this.air=Math.max(0,this.air+this.velocity*dt);
     if(this.air===0)this.velocity=0;
@@ -46,9 +48,6 @@ export class Run {
     if(Math.abs(x)>HALF_WIDTH+.18 || z<-.65 || z>END+.65){this.die('Outside the crossing');return;}
     const row=Math.min(4,Math.max(0,Math.round(z/GAP))),lane=this.lanes[row];
     const head=Math.max(lift+.32,height+this.air);
-    if(lane.gate && capsuleBox(x,z,lift,head,0,lane.z,.5,.15,this.rest-.14,this.rest+.20)){
-      this.die('Duck under the lantern or pass beside it');return;
-    }
     if(lane.kind==='road' && Math.abs(z-lane.z)<.33+RADIUS){
       for(let slot=0;slot<3;slot++){
         if(capsuleBox(x,z,lift,head,this.mover(lane,slot),lane.z,this.width(lane,slot)/2,.33,0,slot===1?1.31:.86)){
@@ -68,7 +67,7 @@ export class Run {
     const logical=this.leg%2?4-row:row;
     this.furthest=Math.max(this.furthest,this.leg*4+logical);
     if(logical===4 && Math.abs(z-lane.z)<.22){
-      this.leg++;this.configure();this.event='turn';
+      this.leg++;this.heading=this.leg%2?Math.PI:0;this.configure();this.event='turn';
     }
   }
 }

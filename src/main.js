@@ -217,7 +217,7 @@ function frame(ms,frameXR){
   }
   if(!session){
     camera.rotation.set(pitch,yaw,0,'YXZ');camera.position.set(game.x,game.height+game.air,-game.z);
-    if(orbit){camera.position.set(game.x+5.6,7.8,-game.z+6.6);camera.lookAt(game.x,0,-game.z-1.6);}
+    if(orbit){camera.position.set(game.x+3.4,5,-game.z+4.2);camera.lookAt(game.x,.2,-game.z-.8);}
     eye.copy(camera.position);camera.layers.set(0);if(orbit)camera.layers.enable(3);
   }
   if(!placing){art.draw(game,dt,eye);audio.update(game,session?xrHeading:-yaw);}

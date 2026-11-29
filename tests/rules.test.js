@@ -12,8 +12,14 @@ test('coin counts once and score retains furthest progress',()=>{
  const g=start();g.tick(.92,2*GAP,1.52,STEP);g.tick(.92,2*GAP,1.52,STEP);assert.equal(g.score,3);assert.equal(g.coins,1);
  g.tick(0,0,1.52,STEP);assert.equal(g.score,3);
 });
-test('lantern requires ducking only in its footprint',()=>{
- const g=start();g.tick(0,2*GAP,1.12,STEP);assert.equal(g.phase,'play');g.tick(0,2*GAP,1.52,STEP);assert.equal(g.phase,'dead');
+test('middle island is clear at standing height',()=>{
+ const g=start();g.tick(0,2*GAP,1.52,STEP);assert.equal(g.phase,'play');
+});
+test('rabbit heading follows movement and reverses at each endpoint',()=>{
+ const g=start();g.tick(.2,0,1.52,STEP);assert.equal(g.heading,-Math.PI/2);
+ g.tick(0,0,1.52,STEP);assert.equal(g.heading,Math.PI/2);
+ g.tick(0,END,1.52,STEP);assert.equal(g.heading,Math.PI);
+ g.tick(0,0,1.52,STEP);assert.equal(g.heading,0);
 });
 test('rounds reverse at the safe endpoint and can continue indefinitely',()=>{
  const g=start();for(let leg=0;leg<100;leg++){g.tick(0,leg%2?0:END,1.52,STEP);assert.equal(g.leg,leg+1);}

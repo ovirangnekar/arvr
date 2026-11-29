@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {END} from './rules.js';
-const sides=[-1,1],stripes=[-.25,0,.25],edges=[-.46,.46];
+const sides=[-1,1],edges=[-.46,.46];
 const laneThickness=.022;
 const ink=0x34454c,cream=0xfff9df,gold=0xffc444,teal=0x73c8ba;
 const temp=new T.Object3D(),color=new T.Color();
@@ -68,11 +68,6 @@ export class Art {
           }
           b.box(side*2.75,.12,z-.4,.38,.24,.30,0xa9b7a2);
         }
-        if(l.gate){
-          const top=game.rest-.14;
-          b.box(0,top+.17,z,1,.34,.30,ink);b.box(0,top+.17,z-.01,.94,.28,.31,gold);
-          for(const x of stripes)b.box(x,top+.17,z-.17,.08,.13,.02,cream);
-        }
       }else if(l.kind==='road'){
         // Box origins are at their centres. Put the visible top on local Y=0.
         b.box(0,-laneThickness/2,z,10.9,laneThickness,.98,0x596873);
@@ -128,21 +123,22 @@ export class Art {
     const bounce=game.air+.07*Math.abs(Math.sin(game.motion*10)),stretch=1+Math.min(.22,bounce*.5);
     const x=game.x,z=game.z,y=bounce+(game.contact>=0?.22:0);
     const pet=this.pet;
-    pet.box(x,y+.23,z,.34/stretch,.39*stretch,.29,0xf3f3e8);
-    pet.box(x,y+.47,z+.06,.32,.26,.28,0xffffff);
+    pet.mesh.position.set(x,0,-z);
+    pet.mesh.rotation.y=game.heading;
+    pet.box(0,y+.23,0,.34/stretch,.39*stretch,.29,0xf3f3e8);
+    pet.box(0,y+.47,.06,.32,.26,.28,0xffffff);
     for(const side of sides){
-      pet.box(x+side*.103,y+.72,z+.05,.083,.30,.09,0xfffdf4,0,-side*.10);
-      pet.box(x+side*.103,y+.73,z+.10,.045,.20,.014,0xeeb5b0);
-      pet.box(x+side*.10,y+.48,z+.206,.048,.06,.014,ink);
-      pet.box(x+side*.115,y+.07,z+.07,.13,.11,.24,0xe9e8dc);
+      pet.box(side*.103,y+.72,.05,.083,.30,.09,0xfffdf4,0,-side*.10);
+      pet.box(side*.103,y+.73,.10,.045,.20,.014,0xeeb5b0);
+      pet.box(side*.10,y+.48,.206,.048,.06,.014,ink);
+      pet.box(side*.115,y+.07,.07,.13,.11,.24,0xe9e8dc);
     }
-    pet.box(x,y+.43,z+.214,.06,.045,.025,0xeeb5b0);
-    pet.box(x,y+.21,z-.20,.14,.14,.14,0xffffff);
+    pet.box(0,y+.43,.214,.06,.045,.025,0xeeb5b0);
+    pet.box(0,y+.21,-.20,.14,.14,.14,0xffffff);
     s.box(x,.008,z,.36,.006,.30,0xffffff);
     if(this.debug){
       const height=Math.max(.32,game.height);
       this.capsule.position.set(x,height/2+game.air,-z);this.capsule.scale.y=height/1.32;
-      for(let i=0;i<5;i++){const lane=game.lanes[i];if(lane.gate)d.box(0,game.rest+.03,lane.z,1,.34,.30,0xff2277);}
     }
     for(const p of this.particles){
       if(p.life<=0)continue;p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vy-=3.4*dt;

@@ -8,7 +8,7 @@ Serve this repository over HTTPS and open `play.html` on an AR-capable device. T
 
 1. Select **Enter AR** and move the phone slowly while looking at bare floor.
 2. Aim at the starting spot. A gray ring indicates a provisional position. Confirm the amber ring with **Place start**.
-3. Move to the ring and select **Start run**. Dodge traffic, collect carrots, ride logs and duck under or pass beside the hanging obstacle.
+3. Move to the ring and select **Start run**. Dodge traffic, collect carrots, ride logs and reach the far island.
 4. Turn around at the far island for the next crossing. Traffic gets faster.
 
 The score combines lanes reached and collected carrots. Carrots retain the existing proximity pickup behavior. The current game uses continuous return crossings.
