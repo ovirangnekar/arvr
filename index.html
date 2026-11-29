@@ -1,10 +1,54 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#272336"><title>Lantern Run · Floor Arcade</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f6ed">
+<title>Lantern Run · Floor Arcade</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:#272336;color:#fff1d8;font-family:system-ui,sans-serif}main{height:100%;display:grid;grid-template-rows:auto 1fr auto}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(12px,3vw,46px)}header{border-bottom:3px solid #4d4254}h1{margin:0;font:900 clamp(22px,3.8vw,44px)/1.05 monospace;letter-spacing:-.08em}h1 span{color:#ffbc46}button{cursor:pointer;background:#ffbf52;color:#271e2d;font:800 14px monospace;padding:10px 16px;border:2px solid #181521;border-radius:5px;box-shadow:0 3px #100f18;touch-action:manipulation}button:active{transform:translateY(2px)}button:disabled{opacity:.6;cursor:wait}.soft{background:#494055;color:#ffedcf}#stage{min-height:0;position:relative}#stage>canvas{width:100%;height:100%;display:block;touch-action:none}#overlay{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:12px}#overlay button{pointer-events:auto}#overlay:fullscreen{background:transparent}#hud,#tools{align-self:flex-start;background:#282333e8;padding:6px 10px;border-radius:5px;font:700 13px monospace}#tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}#hint{max-width:38em}#debug{align-self:flex-start;max-width:100%;white-space:pre-wrap;background:#16131ce8;color:#b5f4e7;font:12px monospace}#touch{display:none}button[hidden],div[hidden]{display:none!important}footer{font:13px monospace;color:#e3d2bf;flex-wrap:wrap}nav{display:flex;gap:8px;align-items:center}#status:empty{display:none}#status{padding:8px;background:#5b3840}@media(pointer:coarse){#touch{display:flex;gap:3px}footer{font-size:11px}footer button{padding:7px 9px}}
-@media(max-width:600px){#hint{flex-basis:100%}}
-</style></head><body><main>
-<header><h1>LANTERN<span> / </span>RUN</h1><nav><button id="sound" class="soft" aria-label="Toggle audio">Sound on</button><button id="enter">Enter AR</button></nav></header>
-<div id="stage"><div id="overlay"><div id="hud">Lane 0 · Coins 0 · Score 0</div><div id="debug" hidden></div><div id="tools"><span id="hint">Preparing the crossing…</span><button id="action">Start run</button><button id="rescan" class="soft" hidden>Rescan floor</button><button id="exit" class="soft" hidden>Exit AR</button></div></div></div>
-<footer><span>WASD / arrows · drag to look · Space hop · Shift duck · V orbit · R retry</span><div id="touch"><button data-key="a">←</button><button data-key="w">↑</button><button data-key="s">↓</button><button data-key="d">→</button><button data-key="shift">Duck</button></div><span id="status" role="status"></span></footer></main>
+:root{--paper:#f7f6ed;--ink:#203c33;--fern:#456a51;--line:#cecfbf;font-family:"DM Sans",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body{margin:0}button,summary{font:inherit;cursor:pointer}button:focus-visible,summary:focus-visible{outline:3px solid #be7934;outline-offset:4px}button:disabled{opacity:.6;cursor:wait}[hidden]{display:none!important}
+.topbar,.launch-foot{width:min(89%,1344px);margin:auto;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:22px 0}
+.brand{display:flex;align-items:center;gap:12px;font-size:14px;font-weight:750;letter-spacing:.025em}.mark{display:block;width:28px;height:24px;background:repeating-linear-gradient(to top,var(--fern) 0 5px,transparent 5px 8px);transform:skewY(-19deg)}
+#sound,.quiet{background:transparent;border:1px solid var(--line);color:var(--ink);padding:8px 15px;border-radius:30px;font-size:13px;font-weight:620}
+#launch{min-height:calc(100svh - 82px);display:flex;flex-direction:column}
+.cover{width:min(89%,1344px);margin:auto;display:grid;grid-template-columns:.94fr 1.06fr;align-items:center;position:relative;padding:34px 0}
+.eyebrow,.launch-foot,.controls{font:600 11px/1.5 ui-monospace,"Courier New",monospace;letter-spacing:.11em;text-transform:uppercase}
+.eyebrow{display:flex;align-items:center;gap:10px;color:var(--fern);margin:0 0 23px}.eyebrow::before{content:"";height:2px;width:30px;background:#c78e4b}
+h1{font-family:"Instrument Serif",Georgia,serif;font-size:clamp(88px,9.7vw,165px);line-height:.80;font-weight:400;letter-spacing:-.076em;margin:0 0 .19em}
+h1 em{display:block;color:var(--fern);font-weight:400}.lede{font-size:clamp(16px,1.28vw,21px);line-height:1.6;max-width:32ch;color:#516257;margin:24px 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap}.actions button,#tools button{border:1px solid var(--ink);border-radius:100px;font-size:15px;font-weight:650;padding:13px 21px;min-height:46px;color:var(--ink);background:transparent}
+.actions #enter,#tools #action{color:var(--paper);background:var(--ink)}.actions button:hover,.quiet:hover,#sound:hover{box-shadow:inset 0 0 0 2px #739277}.arrow{display:inline-block;margin:0 2px 1px 16px;width:10px;height:10px;border-top:1.5px solid;border-right:1.5px solid;position:relative}.arrow:before{content:"";position:absolute;width:13px;height:1.5px;top:3px;right:-2px;background:currentColor;transform:rotate(-45deg)}
+.plate{margin:0;min-width:0;position:relative}.plate:before{content:"";position:absolute;inset:4% -2% 0;border-radius:50%;background:radial-gradient(ellipse,#e2e7d6,transparent 67%)}.plate img{display:block;position:relative;width:108%;max-width:none;margin-left:-4%;height:auto}
+.launch-foot{border-top:1px solid var(--line);border-bottom:0;align-items:flex-start;gap:20px;color:#506459}.legend{display:flex;align-items:center;gap:18px}.legend span{display:flex;align-items:center;gap:7px}.legend i{width:10px;height:10px;background:#a7bb79}.legend span:nth-child(2) i{background:#546467}.legend span:nth-child(3) i{background:#64b7ae}
+details{max-width:430px}summary{text-align:right}details p{font:14px/1.6 system-ui,sans-serif;letter-spacing:0;text-transform:none;text-align:right}#status{color:#834719;line-height:1.5;max-width:42ch}#status:empty{display:none}
+#game{height:100svh;display:grid;grid-template-rows:minmax(0,1fr) auto;background:#e8e6d9}body.playing .topbar{display:none}
+#stage{min-height:0;position:relative}#stage>canvas{width:100%;height:100%;display:block;touch-action:none}#overlay{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;padding:max(12px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));color:var(--ink)}
+#overlay button{pointer-events:auto}#hud,#tools,#debug{background:#f7f6edf0;border:1px solid #c3cbbb;border-radius:12px;padding:9px 13px}#hud,#debug{font:600 13px/1.5 ui-monospace,monospace}#tools{display:flex;flex-wrap:wrap;align-items:center;gap:9px;max-width:100%}#tools button{min-height:40px;padding:8px 14px}#hint{font-size:14px}#debug{max-width:100%;white-space:pre-wrap}
+.controls{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;gap:8px;background:var(--paper);text-transform:none;letter-spacing:0}#touch{display:none}#touch button{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:9px;touch-action:none}
+@media(pointer:coarse){#touch{display:flex;gap:4px}.keyboard{display:none}}
+@media(max-width:720px){.topbar,.launch-foot,.cover{width:88%}.topbar,.launch-foot{padding:15px 0}#launch{min-height:calc(100svh - 66px)}.cover{grid-template-columns:1fr;max-width:540px;padding:30px 0 10px}.eyebrow{margin-bottom:19px}h1{font-size:clamp(65px,14vw,92px)}h1 em{display:inline}.lede{margin:15px 0 18px;max-width:36ch}.plate{width:min(96%,400px);margin:0 auto}.plate img{width:100%;margin:0}.launch-foot{font-size:10px}.legend{gap:9px}#hint{flex-basis:100%}.controls{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand"><i class="mark" aria-hidden="true"></i>Floor Arcade</span><button id="sound" aria-pressed="true">Sound on</button></header>
+<main id="launch">
+  <div class="cover">
+    <section aria-labelledby="title"><p class="eyebrow">An AR crossing game</p>
+      <h1 id="title">Lantern <em>Run</em></h1>
+      <p class="lede">Guide Mica through traffic and across drifting logs. Find your moment to cross.</p>
+      <div class="actions"><button id="enter" disabled>Play in AR <span class="arrow" aria-hidden="true"></span></button><button id="practice" disabled>Practice</button></div>
+      <p id="status" role="status"></p>
+    </section>
+    <figure class="plate"><img src="./assets/menu-crossing.webp" width="920" height="750" alt="Mica stands on a grassy bank facing two floating logs, a road and a grove of voxel trees."></figure>
+  </div>
+  <footer class="launch-foot"><div class="legend" aria-label="Course terrain"><span><i></i>Bank</span><span><i></i>Road</span><span><i></i>River</span></div>
+    <details><summary>How to play</summary><p>In AR, scan the floor, place the start and walk to the amber ring. In practice, move with WASD, arrow keys or the touch controls. Cross between cars, ride unspiked logs and collect coins on the banks.</p></details>
+  </footer>
+</main>
+<section id="game" hidden aria-label="Crossing">
+  <div id="stage" tabindex="-1"><div id="overlay"><div id="hud">Lane 0 · Score 0</div><div id="debug" hidden></div><div id="tools"><span id="hint"></span><button id="action">Hop</button><button id="rescan" hidden>Rescan floor</button><button id="exit" hidden>Exit AR</button></div></div></div>
+  <footer class="controls"><span class="keyboard">WASD / arrows · drag to look · Space hop · Shift duck · V orbit · R retry</span><div id="touch"><button data-key="a" aria-label="Left">←</button><button data-key="w" aria-label="Forward">↑</button><button data-key="s" aria-label="Back">↓</button><button data-key="d" aria-label="Right">→</button><button data-key="shift">Duck</button></div><div><button id="practiceSound" class="quiet" aria-pressed="true">Sound on</button> <button id="back" class="quiet">Main menu</button></div></footer>
+</section>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 <script type="module" src="./src/main.js"></script></body></html>

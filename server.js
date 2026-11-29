@@ -5,7 +5,7 @@ import {readFile,realpath} from 'node:fs/promises';
 import {extname,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('./',import.meta.url));
-const types={'.js':'text/javascript','.html':'text/html','.md':'text/plain','.json':'application/json'};
+const types={'.js':'text/javascript','.html':'text/html','.webp':'image/webp','.md':'text/plain','.json':'application/json'};
 async function serve(req,res){
   try{
     const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);

@@ -7,7 +7,9 @@ const { outputFiles } = await build({
   entryPoints: ['src/main.js'], bundle: true, format: 'iife', minify: true, write: false,
 });
 const payload = gzipSync(outputFiles[0].contents, { level: 9 }).toString('base64');
-const shell = await readFile('index.html', 'utf8');
+const art = await readFile('assets/menu-crossing.webp');
+const shell = (await readFile('index.html', 'utf8')).replace('./assets/menu-crossing.webp',
+  'data:image/webp;base64,' + art.toString('base64'));
 const license = await readFile('node_modules/three/LICENSE', 'utf8');
 const moduleScripts = /<script type="importmap">[^<]*<\/script>\s*<script type="module" src="\.\/src\/main\.js"><\/script>/;
 if (!moduleScripts.test(shell)) throw Error('Could not locate the game entry point in index.html');

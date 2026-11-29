@@ -1,22 +1,22 @@
 # Lantern Run
 
-Mica is a cobalt jerboa with amber ears and a lantern-tipped tail. Walk the crossing at eye level. Dodge taxis and delivery trucks, keep your feet over drifting logs, duck under the hanging lantern or pass beside it, and collect spinning coins. Your score is the furthest logical lane reached plus coins. One contact with traffic, the lantern, open water or the boundary ends the run.
+Mica is a cobalt jerboa with amber ears and a lantern-tipped tail. Walk the crossing at eye level. Dodge taxis and delivery trucks, keep your feet over drifting logs, avoid spiked logs and collect spinning coins. Your score is the furthest logical lane reached plus coins. One contact with traffic, spikes, open water or the boundary ends the run.
 
 ## Play
 
 Open the bundled `play.html` on the phone. It contains the game and Three.js 0.180.0. The modular `index.html` entry point loads the same game from `src/main.js` and imports Three.js from jsDelivr. Both run over HTTPS. All original meshes, textures, signs and sounds are generated locally.
 
-**Desktop.** With a current Node installation, run the following from the project folder. Open http://localhost:8080. Use Start run, WASD or arrow keys to walk, drag to look, Space to hop, Shift to duck, V to toggle orbit and R to retry. Touch controls are available in mobile practice. V puts Mica in the main view.
+**Desktop.** With a current Node installation, run the following from the project folder. Open http://localhost:8080. Select **Practice**. Use WASD or arrow keys to walk, drag to look, Space to hop, Shift to duck, V to toggle orbit and R to retry. Touch controls are available in mobile practice. V puts Mica in the main view.
 
 ```sh
 npm start
 ```
 
-**Android Chrome / Quest Browser.** Select **Enter AR** and aim at bare floor. Move the phone slowly sideways to map the surface. Aim the ring at the desired starting spot, including a patch beside your feet. Gray means the new spot is being checked. When the ring is amber, confirm with **Place start** or controller select. A tap during a brief gap waits for a fresh measurement at the selected spot. The scanner automatically resumes as you aim around. The optional `?down` mode casts vertically below the original phone position and offers **Rescan floor** to choose another spot.
+**Android Chrome / Quest Browser.** Select **Play in AR** and aim at bare floor. Move the phone slowly sideways to map the surface. Aim the ring at the desired starting spot, including a patch beside your feet. Gray means the new spot is being checked. When the ring is amber, confirm with **Place start** or controller select. A tap during a brief gap waits for a fresh measurement at the selected spot. The scanner automatically resumes as you aim around. The optional `?down` mode casts vertically below the original phone position and offers **Rescan floor** to choose another spot.
 
 The course and start ring share one transform for the session. Step sideways and look back at the same floor mark before starting the run. With `?debug`, **Floor locked to XR anchor** means the runtime is tracking the placement. **Floor locked in room coordinates** means the game is holding the measured pose in local space. Tracking quality limits physical accuracy in both modes.
 
-Allow about **4.8 metres forward plus turning room** between the first and last safe lanes. The traffic scenery extends sideways. You can play along the centre of the course and sidestep the lantern gate. Turn around at each end for a fresh leg and faster traffic. On a log, physically move sideways with the log; the spectator animal follows your tracked position. Practice carries keyboard riders with the log. The tap/trigger hop is an alternative to physically hopping. Both modes support crouching. Retry resets the score immediately; in AR it waits for the player to return to the start.
+The finish is **38.4 metres forward**. Leave space to move sideways in the central crossing. The roads, rivers and their moving traffic extend sideways to the camera's render distance; the marked crossing is the playable route. On a log, physically move sideways with the log; the spectator animal follows your tracked position. Practice carries keyboard riders with the log. The tap/trigger hop is an alternative to physically hopping. Both modes support crouching. Retry resets the score immediately; in AR it waits for the player to return to the start.
 
 **Local HTTPS.** HTTP localhost is sufficient on the development computer. To serve to a phone on your LAN, use a certificate and key trusted by the phone for the server hostname.
 
@@ -29,7 +29,7 @@ TLS_CERT=cert.pem TLS_KEY=key.pem PORT=8443 node server.js
 | File | Purpose |
 | --- | --- |
 | index.html | Responsive shell, controls, pinned Three.js import map |
-| src/main.js | XR session lifecycle, fixed-step input, spectator render, in-world menus, pooling orchestration |
+| src/main.js | XR session lifecycle, fixed-step input, spectator render, launch menu and XR prompts, pooling orchestration |
 | src/ar/surfaces.js | Intersects the active ray with measured polygons and checks the nearest surface against native plane hits |
 | src/ar/floor.js | Captures the scan origin, validates measurements, owns the course anchor and handles tracking resets |
 | src/game/rules.js | Head capsule, deterministic traffic and river lanes, log support, coins, death, score, return crossings |
