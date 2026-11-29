@@ -17,4 +17,4 @@ async function serve(req,res){
 }
 const {TLS_CERT,TLS_KEY,PORT=8080}=process.env;
 const server=TLS_CERT&&TLS_KEY?https.createServer({cert:await readFile(TLS_CERT),key:await readFile(TLS_KEY)},serve):http.createServer(serve);
-server.listen(PORT,()=>console.log('Lantern Run on port '+PORT));
+server.listen(PORT,()=>console.log('Carrot Crossing on port '+PORT));
