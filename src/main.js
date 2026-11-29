@@ -13,11 +13,11 @@ catch(e){$('status').textContent='WebGL 2 is unavailable. Enable hardware accele
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setClearColor(0x000000,0);
 renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');renderer.xr.setFramebufferScaleFactor(.85);
 $('stage').prepend(renderer.domElement);
-scene.add(new T.HemisphereLight(0xfff1dc,0xb2b6cc,2.1));
+scene.add(new T.HemisphereLight(0xffffff,0x8f9f7e,2.1));
 const light=new T.DirectionalLight(0xffe7bd,2);light.position.set(-4,7,2);scene.add(light);
+scene.background=new T.Color(0xbde5ed);
 const studio=room(scene),art=new Art(root,debug),floor=new Floor(),audio=new Synth(),game=new Run();
-const menu=board(264,84),selector=board(28,20);menu.add(selector);selector.position.set(-.86,-.17,.015);
-selector.userData.write('>');root.add(menu);
+const menu=board(264,84);root.add(menu);
 const reticle=new T.Mesh(new T.RingGeometry(.13,.16,32),new T.MeshBasicMaterial({color:0xffbd42,side:T.DoubleSide}));
 reticle.geometry.rotateX(-Math.PI/2);reticle.matrixAutoUpdate=false;scene.add(reticle);reticle.visible=false;
 const grid=new T.GridHelper(5,20,0xf49f4a,0x55d4d0);root.add(grid);grid.position.z=-END/2;grid.visible=debug;
@@ -27,9 +27,9 @@ const observer=new T.PerspectiveCamera(47,1.6,.05,42);observer.layers.enable(3);
 const target=new T.WebGLRenderTarget(240,150);
 const pip=new T.Mesh(new T.PlaneGeometry(.36,.225),new T.MeshBasicMaterial({map:target.texture,depthTest:false,depthWrite:false,toneMapped:false}));
 pip.renderOrder=50;scene.add(pip);
-const vec=new T.Vector3(),eye=new T.Vector3(),local=new T.Vector3(),worldQuat=new T.Quaternion();
+const vec=new T.Vector3(),eye=new T.Vector3(),worldQuat=new T.Quaternion();
 const previous=new T.Vector3(),inputHead=new T.Vector3(),sample=new T.Vector3(),headingVector=new T.Vector3();
-const keys=new Set();let yaw=0,pitch=-.14,orbit=false,session=null,placing=false,waiting=false,tracked=true;
+const keys=new Set();let yaw=0,pitch=-.14,orbit=true,session=null,placing=false,waiting=false,tracked=true;
 let bank=0,last=0,lastPip=-1,stableFrames=0,fps=0,fpsTime=0,uiAt=0,drag=null,xrHeading=0;
 let menuKey='',wasXR=false,armStart=false,placeRequested=false;
 const trackingSign=board(240,56);trackingSign.scale.setScalar(.55);scene.add(trackingSign);trackingSign.visible=false;let trackingText='';
@@ -44,11 +44,11 @@ function showMenu(title,subtitle){
 }
 function intro(){
   menu.position.set(0,1.55,-2);menu.rotation.set(0,0,0);
-  showMenu('LANTERN RUN','MICA  /  START CROSSING');game.message='Guide Mica across traffic and water.';
+  showMenu('','');game.message='Collect carrots. Cross the road. Ride the logs.';
 }
 intro();
 function retry(){
-  game.reset();bank=0;orbit=false;art.popTime=0;for(const p of art.particles)p.life=0;
+  game.reset();bank=0;orbit=true;art.popTime=0;for(const p of art.particles)p.life=0;
   if(session){waiting=true;armStart=true;showMenu('TRY AGAIN','RETURN TO START');}
   else {yaw=0;pitch=-.14;game.begin();showMenu('','');}
 }
@@ -134,7 +134,7 @@ $('enter').onclick=async()=>{
 function endAR(){
   session?.removeEventListener('visibilitychange',onVisibilityChange);
   floor.space?.removeEventListener('reset',onSpaceReset);placeRequested=false;
-  floor.dispose();session=null;placing=false;waiting=false;wasXR=false;tracked=true;studio.visible=true;
+  floor.dispose();session=null;placing=false;waiting=false;wasXR=false;tracked=true;studio.visible=true;scene.background=new T.Color(0xbde5ed);
   root.matrixAutoUpdate=true;root.matrix.identity();root.visible=true;root.updateMatrixWorld(true);
   reticle.visible=false;trackingSign.visible=false;$('rescan').hidden=true;$('exit').hidden=true;$('enter').disabled=false;game.reset();intro();resize();
 }
@@ -152,10 +152,10 @@ function feedback(){
     menu.position.set(game.x,game.height+.08,-game.z-(game.leg%2?-1:1)*1.7);
     menu.rotation.y=game.leg%2?Math.PI:0;showMenu('RUN OVER','SCORE '+game.score+'   /   RETRY');
   }else{
-    const turn=game.event==='turn';art.burst(game.x,.95,game.z,turn?'TURN 180':'+1 COIN');
+    const turn=game.event==='turn';art.burst(game.x,.95,game.z,turn?'TURN 180':'+1 CARROT');
     audio.note(turn?79:86,.19,game.x,game.z);pulse(.2);
     if(turn && !session)yaw+=Math.PI;
-    game.message=turn?'Turn around. The next crossing runs back through the room.':'Coin collected';
+    game.message=turn?'Turn around. The next crossing runs back through the room.':'Carrot collected';
   }
 }
 function physics(dt){
@@ -217,14 +217,13 @@ function frame(ms,frameXR){
   }
   if(!session){
     camera.rotation.set(pitch,yaw,0,'YXZ');camera.position.set(game.x,game.height+game.air,-game.z);
-    if(orbit){camera.position.add(vec.set(0,1.15,2.65).applyAxisAngle(axis,yaw));camera.lookAt(game.x,.55,-game.z);}
+    if(orbit){camera.position.set(game.x+5.6,7.8,-game.z+6.6);camera.lookAt(game.x,0,-game.z-1.6);}
     eye.copy(camera.position);camera.layers.set(0);if(orbit)camera.layers.enable(3);
   }
   if(!placing){art.draw(game,dt,eye);audio.update(game,session?xrHeading:-yaw);}
-  selector.visible=Math.floor(ms/430)%2===0;
   if(game.phase==='dead' && menu.visible){menu.position.copy(eye);root.worldToLocal(menu.position);
     const a=session?xrHeading:-yaw;menu.position.x+=Math.sin(a)*1.6;menu.position.z-=Math.cos(a)*1.6;menu.lookAt(eye);}
-  if(ms-lastPip>85 && !placing){
+  if(debug && ms-lastPip>85 && !placing){
     lastPip=ms;const reverse=game.leg%2?-1:1;
     observer.position.set(game.x+1.1,2.25,-game.z+reverse*2.05);root.localToWorld(observer.position);
     vec.set(game.x,.34,-game.z);root.localToWorld(vec);observer.lookAt(vec);
@@ -234,7 +233,7 @@ function frame(ms,frameXR){
   }
   // Put the spectator monitor on the side of the first-person view. Its pose
   // comes from the tracked viewer even on headsets without DOM overlays.
-  pip.visible=!placing;
+  pip.visible=debug&&!placing;
   if(pip.visible){
     const cam=session?renderer.xr.getCamera():camera;
     if(!session)cam.updateMatrixWorld();
@@ -250,13 +249,12 @@ function frame(ms,frameXR){
   renderer.render(scene,camera);
   stableFrames++;fpsTime+=frameSeconds;if(fpsTime>=.5){fps=Math.round(stableFrames/fpsTime);stableFrames=0;fpsTime=0;}
   if(ms>=uiAt){
-    uiAt=ms+180;$('rescan').hidden=!session||!floor.offerRescan;$('hud').textContent='Lane '+game.furthest+'  ·  Coins '+game.coins+'  ·  Score '+game.score;
+    uiAt=ms+180;$('rescan').hidden=!session||!floor.offerRescan;$('hud').textContent='SCORE '+game.score+'   /   CARROTS '+game.coins;
     $('hint').textContent=placing?floor.label:
-      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'?game.message:game.phase==='start'?'Mica the lantern jerboa':game.leg%2?'Return crossing · follow the logs':'Cross the traffic · ride the logs';
+      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'?game.message:game.phase==='start'?'Collect carrots · dodge traffic · ride logs':game.leg%2?'Return crossing · follow the logs':'Cross the traffic · ride the logs';
     $('action').textContent=placing?'Place start':game.phase==='dead'?'Retry':game.phase==='start'?'Start run':'Hop';
     $('action').disabled=(placing&&!floor.valid)||waiting;
     if(debug){$('debug').hidden=false;$('debug').textContent=fps+' FPS · 72 Hz physics\n'+(session?floor.diagnostic:'Simulator')+' · '+(renderer.xr.hasDepthSensing()?'depth active':'no depth');}
   }
 }
-const axis=new T.Vector3(0,1,0);
 renderer.setAnimationLoop(frame);

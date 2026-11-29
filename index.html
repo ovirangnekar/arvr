@@ -1,10 +1,46 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#272336"><title>Lantern Run · Floor Arcade</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#bde5ed"><title>Carrot Crossing · AR</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:#272336;color:#fff1d8;font-family:system-ui,sans-serif}main{height:100%;display:grid;grid-template-rows:auto 1fr auto}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(12px,3vw,46px)}header{border-bottom:3px solid #4d4254}h1{margin:0;font:900 clamp(22px,3.8vw,44px)/1.05 monospace;letter-spacing:-.08em}h1 span{color:#ffbc46}button{cursor:pointer;background:#ffbf52;color:#271e2d;font:800 14px monospace;padding:10px 16px;border:2px solid #181521;border-radius:5px;box-shadow:0 3px #100f18;touch-action:manipulation}button:active{transform:translateY(2px)}button:disabled{opacity:.6;cursor:wait}.soft{background:#494055;color:#ffedcf}#stage{min-height:0;position:relative}#stage>canvas{width:100%;height:100%;display:block;touch-action:none}#overlay{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:12px}#overlay button{pointer-events:auto}#overlay:fullscreen{background:transparent}#hud,#tools{align-self:flex-start;background:#282333e8;padding:6px 10px;border-radius:5px;font:700 13px monospace}#tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}#hint{max-width:38em}#debug{align-self:flex-start;max-width:100%;white-space:pre-wrap;background:#16131ce8;color:#b5f4e7;font:12px monospace}#touch{display:none}button[hidden],div[hidden]{display:none!important}footer{font:13px monospace;color:#e3d2bf;flex-wrap:wrap}nav{display:flex;gap:8px;align-items:center}#status:empty{display:none}#status{padding:8px;background:#5b3840}@media(pointer:coarse){#touch{display:flex;gap:3px}footer{font-size:11px}footer button{padding:7px 9px}}
-@media(max-width:600px){#hint{flex-basis:100%}}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #bde5ed; color: #263c42; font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif; }
+main { height: 100%; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
+header, footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px clamp(16px, 4vw, 56px); }
+header { background: #f8f8ed; border-bottom: 4px solid #d8e4cf; }
+h1 { margin: 0; font-size: clamp(20px, 3vw, 32px); font-weight: 900; letter-spacing: -1.5px; line-height: 1; }
+h1 span { color: #ef8237; }
+button { min-height: 44px; cursor: pointer; background: #ffd16b; color: #263c42; font-size: 14px; font-family: inherit; font-weight: 800; padding: 10px 18px; border: 2px solid #263c42; border-radius: 3px; box-shadow: 0 4px #263c42; touch-action: manipulation; }
+button:active { transform: translateY(3px); box-shadow: 0 1px #263c42; }
+button:focus-visible { outline: 3px solid #297990; outline-offset: 5px; }
+button:disabled { opacity: .5; cursor: default; }
+.soft { background: #f8f8ed; }
+nav { display: flex; align-items: center; gap: 10px; }
+#stage { min-height: 0; position: relative; }
+#stage > canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+#overlay { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+#overlay button { pointer-events: auto; }
+#overlay:fullscreen { background: transparent; }
+#hud { align-self: flex-start; background: #f8f8edf0; border-bottom: 4px solid #c5d6ba; padding: 12px 16px; font-size: 15px; font-weight: 900; letter-spacing: 1px; }
+#tools { align-self: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; max-width: 100%; padding: 14px 18px; background: #f8f8edf2; border-bottom: 4px solid #c5d6ba; }
+#hint { max-width: 36em; font-size: 14px; font-weight: 650; }
+#debug { align-self: flex-start; max-width: 100%; white-space: pre-wrap; background: #263c42ee; color: #dcf6e7; font: 12px monospace; padding: 8px; }
+footer { background: #f8f8ed; font-size: 12px; color: #50655e; flex-wrap: wrap; }
+#touch { display: none; gap: 6px; }
+#status:empty { display: none; }
+#status { background: #ffe2ca; padding: 8px; }
+[hidden] { display: none !important; }
+@media (pointer: coarse) { #touch { display: flex; } }
+@media (max-width: 600px) {
+  header, footer { padding: 12px 16px; gap: 8px; }
+  h1 { max-width: 130px; line-height: 1.05; }
+  nav { gap: 6px; }
+  button { padding: 10px 12px; }
+  #hint { flex-basis: 100%; text-align: center; }
+  #tools { width: 100%; padding: 12px; gap: 8px; }
+  #hud { font-size: 12px; padding: 10px 12px; }
+  footer > span:first-child { display: none; }
+}
 </style></head><body><main>
-<header><h1>LANTERN<span> / </span>RUN</h1><nav><button id="sound" class="soft" aria-label="Toggle audio">Sound on</button><button id="enter">Enter AR</button></nav></header>
-<div id="stage"><div id="overlay"><div id="hud">Lane 0 · Coins 0 · Score 0</div><div id="debug" hidden></div><div id="tools"><span id="hint">Preparing the crossing…</span><button id="action">Start run</button><button id="rescan" class="soft" hidden>Rescan floor</button><button id="exit" class="soft" hidden>Exit AR</button></div></div></div>
-<footer><span>WASD / arrows · drag to look · Space hop · Shift duck · V orbit · R retry</span><div id="touch"><button data-key="a">←</button><button data-key="w">↑</button><button data-key="s">↓</button><button data-key="d">→</button><button data-key="shift">Duck</button></div><span id="status" role="status"></span></footer></main>
+<header><h1>CARROT<span> CROSSING</span></h1><nav><button id="sound" class="soft" aria-label="Toggle audio">Sound on</button><button id="enter">Enter AR</button></nav></header>
+<div id="stage"><div id="overlay"><div id="hud">SCORE 0 / CARROTS 0</div><div id="debug" hidden></div><div id="tools"><span id="hint">Preparing the crossing…</span><button id="action">Start run</button><button id="rescan" class="soft" hidden>Rescan floor</button><button id="exit" class="soft" hidden>Exit AR</button></div></div></div>
+<footer><span>WASD / arrows · drag to look · Space hop · Shift duck · V change view · R retry</span><div id="touch"><button data-key="a">←</button><button data-key="w">↑</button><button data-key="s">↓</button><button data-key="d">→</button><button data-key="shift">Duck</button></div><span id="status" role="status"></span></footer></main>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 <script type="module" src="./src/main.js"></script></body></html>

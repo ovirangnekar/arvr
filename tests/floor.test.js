@@ -348,16 +348,16 @@ test('late subscriptions and anchors are released when a scan is replaced or the
   assert.equal(d.source.cancelled, 2);
 });
 
-test('the visible top of each road and river meets the measured floor', () => {
+test('every course surface meets the measured floor', () => {
   const slabTops = [];
   const fixed = {
     box(x, y, z, width, height, depth) {
-      if (width === 10.9 && depth === .98) slabTops.push(y + height / 2);
+      if (width === 10.9 && (depth === .98 || depth === 1.4)) slabTops.push(y + height / 2);
     },
     finish() {},
   };
   Art.prototype.stage.call({ fixed }, new Run());
-  assert.deepEqual(slabTops, [0, 0]);
+  assert.deepEqual(slabTops, [0, 0, 0, 0, 0]);
 });
 
 test('a mapped floor outside the camera aim blocks tabletop placement', () => {
