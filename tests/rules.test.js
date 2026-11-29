@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {Run,STEP,GAP,END,HALF_WIDTH} from '../src/game/rules.js';
 function start(seed=42){const game=new Run(seed);game.begin();return game;}
 test('crossing is a reproducible forward course with safe banks and finish',()=>{
- const a=start(),b=start();assert.equal(END,96);assert.deepEqual(a.lanes,b.lanes);
- assert.equal(a.lanes.length,81);assert.equal(a.lanes[0].kind,'safe');
- for(let i=0;i<81;i+=4)assert.equal(a.lanes[i].kind,'safe');
- a.tick(0,END,1.52,STEP);assert.equal(a.phase,'won');assert.equal(a.furthest,80);
+ const a=start(),b=start();assert.equal(END,38.4);assert.deepEqual(a.lanes,b.lanes);
+ assert.equal(a.lanes.length,33);assert.equal(a.lanes[0].kind,'safe');
+ for(let i=0;i<33;i+=4)assert.equal(a.lanes[i].kind,'safe');
+ a.tick(0,END,1.52,STEP);assert.equal(a.phase,'won');assert.equal(a.furthest,32);
  a.tick(0,END,1.52,STEP);assert.equal(a.event,'');
  a.reset();assert.equal(a.phase,'start');assert.equal(a.coins,0);
 });

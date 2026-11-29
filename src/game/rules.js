@@ -1,6 +1,6 @@
 // A forward-only course. Hazards repeat in bounded patterns with a safe bank
 // between crossings, so the player can stop, observe, and choose a clear gap.
-export const GAP=1.2, END=80*GAP, HALF_WIDTH=2.4, RADIUS=.16, STEP=1/72;
+export const GAP=1.2, END=32*GAP, HALF_WIDTH=2.4, RADIUS=.16, STEP=1/72;
 const PERIOD=11;
 export function wrap(x){return ((x+PERIOD/2)%PERIOD+PERIOD)%PERIOD-PERIOD/2;}
 function capsuleBox(x,z,bottom,top,cx,cz,halfX,halfZ,low,high){
@@ -11,7 +11,7 @@ function capsuleBox(x,z,bottom,top,cx,cz,halfX,halfZ,low,high){
 }
 export class Run {
   constructor(seed=Math.floor(Math.random()*0x7fffffff)){
-    this.seed=seed;this.lanes=Array.from({length:81},()=>({}));this.reset();
+    this.seed=seed;this.lanes=Array.from({length:33},()=>({}));this.reset();
   }
   reset(){
     this.furthest=0;this.coins=0;this.t=0;this.phase='start';this.message='';
