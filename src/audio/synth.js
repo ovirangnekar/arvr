@@ -1,3 +1,4 @@
+const masterLevel=.32;
 const bass=[48,44,51,46];
 const melody=[60,0,67,72,0,67,63,0,58,0,65,70,0,65,62,0];
 export class Synth {
@@ -5,7 +6,7 @@ export class Synth {
   unlock(){
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
     if(!this.ctx){
-      this.ctx=new AC();this.master=this.ctx.createGain();this.master.gain.value=.15;this.master.connect(this.ctx.destination);
+      this.ctx=new AC();this.master=this.ctx.createGain();this.master.gain.value=masterLevel;this.master.connect(this.ctx.destination);
       // Fixed voices are reused for notes, engine cues and pickups.
       this.voices=Array.from({length:8},(_,i)=>{
         const osc=this.ctx.createOscillator(),gain=this.ctx.createGain(),pan=this.ctx.createPanner();
@@ -27,9 +28,9 @@ export class Synth {
       this.cryGain=this.ctx.createGain();this.cryGain.gain.value=0;
       this.cry.connect(this.cryGain);this.cryGain.connect(this.master);this.cry.start();this.nextCry=0;
     }
-    this.ctx.resume().catch(()=>{});
+    if(this.ctx.state!=='running')this.ctx.resume().catch(()=>{});
   }
-  toggle(){this.muted=!this.muted;if(this.master)this.master.gain.value=this.muted?0:.15;}
+  toggle(){this.muted=!this.muted;if(this.master)this.master.gain.value=this.muted?0:masterLevel;}
   note(midi,duration,x=0,z=0,volume=.32){
     if(!this.ctx||this.muted)return;
     const v=this.voices[this.index++%8],t=this.ctx.currentTime;
@@ -64,18 +65,21 @@ export class Synth {
     if(this.next<now)this.next=now;
     while(this.next<now+.08){
       const step=this.beat++,t=this.next;
-      this.next+=.20;
+      this.next+=.15;
       const lead=melody[step%melody.length];
-      if(lead)this.tone(0,lead+12,t,.15,.24);
+      if(lead)this.tone(0,lead+12,t,.19,.29);
       if(step%2===0)this.tone(1,bass[Math.floor(step/8)%4]+(step%4===2?7:0),t,.23,.19);
-      if(step%4===0)this.tone(2,48,t,.085,.22);
+      if(step%4===0)this.tone(2,56,t,.10,.24);
+      else if(step%4===2)this.tone(2,79,t,.045,.12);
     }
   }
   tone(index,midi,t,length,volume){
     const {osc,gain}=this.band[index];
     osc.frequency.setValueAtTime(440*2**((midi-69)/12),t);
+    gain.gain.cancelScheduledValues(t);
     gain.gain.setValueAtTime(.0001,t);
     gain.gain.exponentialRampToValueAtTime(volume,t+.012);
+    gain.gain.linearRampToValueAtTime(volume*.50,t+length*.62);
     gain.gain.exponentialRampToValueAtTime(.0001,t+length);
   }
 }

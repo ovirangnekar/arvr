@@ -18,6 +18,32 @@ const light=new T.DirectionalLight(0xffe7bd,2);light.position.set(-4,7,2);scene.
 const studio=room(scene),art=new Art(root,debug),floor=new Floor(),audio=new Synth(),game=new Run();
 const menu=board(264,84),selector=board(28,20);menu.add(selector);selector.position.set(-.86,-.17,.015);
 selector.userData.write('>');root.add(menu);
+// Headsets without DOM overlays draw the result directly in each eye's viewport.
+const deathLabel=board(360,80);
+const deathView=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+  uniforms:{label:{value:deathLabel.material.map}},depthTest:false,depthWrite:false,
+  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:`uniform sampler2D label;varying vec2 v;
+    void main(){vec2 edge=min(v,1.-v);vec2 labelUV=(v-.5)/vec2(.78,.22)+.5;
+    vec3 color=vec3(.12,.09,.16);
+    if(all(greaterThanEqual(labelUV,vec2(0.)))&&all(lessThanEqual(labelUV,vec2(1.))))color=texture2D(label,labelUV).rgb;
+    if(min(edge.x,edge.y)<.015)color=vec3(1.,.20,.32);
+    gl_FragColor=vec4(color,1.);}`
+}));
+deathView.visible=false;deathView.frustumCulled=false;deathView.renderOrder=999;scene.add(deathView);
+function hideDeath(){
+  $('death').hidden=true;deathView.visible=false;
+}
+function showDeath(){
+  showMenu('','');
+  const score='Score '+game.score;
+  if(session&&!session.domOverlayState){
+    deathLabel.userData.write('RUN OVER',game.message+' / '+score+' / Select to retry','#ff405b');
+    deathView.visible=true;return;
+  }
+  $('deathReason').textContent=game.message;$('deathScore').textContent=score;
+  $('leaveDeath').hidden=!session;$('death').hidden=false;$('retryDeath').focus();
+}
 const reticle=new T.Mesh(new T.RingGeometry(.13,.16,32),new T.MeshBasicMaterial({color:0xffbd42,side:T.DoubleSide}));
 reticle.geometry.rotateX(-Math.PI/2);reticle.matrixAutoUpdate=false;scene.add(reticle);reticle.visible=false;
 const grid=new T.GridHelper(12,24,0xf49f4a,0x55d4d0);root.add(grid);grid.position.z=-6;grid.visible=debug;
@@ -47,7 +73,10 @@ function intro(){
   showMenu('LANTERN RUN','MICA  /  START CROSSING');game.message='Guide Mica across traffic and water.';
 }
 intro();
+$('retryDeath').onclick=()=>{retry();$('action').focus();};
+$('leaveDeath').onclick=()=>session?.end();
 function retry(){
+  hideDeath();
   game.reset();bank=0;orbit=false;art.popTime=0;for(const p of art.particles)p.life=0;
   if(session){waiting=true;armStart=true;showMenu('TRY AGAIN','RETURN TO START');}
   else {yaw=0;pitch=-.14;game.begin();showMenu('','');}
@@ -66,12 +95,13 @@ function action(){
 }
 $('rescan').onclick=()=>{if(session)recalibrate();};
 $('action').onclick=action;$('exit').onclick=()=>session?.end();
-$('sound').onclick=()=>{const playing=audio.ctx?.state==='running'&&!audio.muted;audio.unlock();if(playing||audio.muted)audio.toggle();$('sound').textContent=audio.muted?'Sound off':'Sound on';};
+$('sound').onclick=()=>{const playing=audio.ctx?.state==='running'&&!audio.muted;audio.unlock();if(playing||audio.muted)audio.toggle();};
 const mapping={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
 window.addEventListener('keydown',e=>{
   if(session)return;const k=e.key.toLowerCase();if(!['w','a','s','d',' ','shift','v','r','enter',...Object.keys(mapping)].includes(k))return;
   if(e.target.tagName==='BUTTON' && (k===' '||k==='enter'))return;
   e.preventDefault();keys.add(mapping[k]||k);if(e.repeat)return;
+  audio.unlock();
   if(k==='v')orbit=!orbit;
   if(k==='r')retry();
   if(k===' '||k==='enter')action();
@@ -79,15 +109,16 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>keys.delete(mapping[e.key.toLowerCase()]||e.key.toLowerCase()));
 window.addEventListener('blur',()=>keys.clear());
 for(const button of $('touch').children){
-  button.onpointerdown=e=>{e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(button.dataset.key);};
+  button.onpointerdown=e=>{audio.unlock();e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(button.dataset.key);};
   button.onlostpointercapture=()=>keys.delete(button.dataset.key);
 }
 const canvas=renderer.domElement;
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY};};
+canvas.onpointerdown=e=>{audio.unlock();canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY};};
 canvas.onpointermove=e=>{if(!drag||session)return;yaw-=(e.clientX-drag.x)*.006;pitch=T.MathUtils.clamp(pitch-(e.clientY-drag.y)*.005,-1.3,1.05);drag.x=e.clientX;drag.y=e.clientY;};
 canvas.onlostpointercapture=()=>drag=null;
 $('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button'))e.preventDefault();});
 function recalibrate(){
+  hideDeath();
   floor.reset();placing=true;waiting=false;placeRequested=false;tracked=false;
   game.reset(AR_GAP);bank=0;root.visible=false;reticle.visible=false;pip.visible=false;
   $('rescan').hidden=!floor.offerRescan;$('action').disabled=true;
@@ -132,6 +163,7 @@ $('enter').onclick=async()=>{
   }catch(e){if(session)await session.end().catch(()=>{});$('status').textContent=e.message;$('enter').disabled=false;}
 };
 function endAR(){
+  hideDeath();
   session?.removeEventListener('visibilitychange',onVisibilityChange);
   floor.space?.removeEventListener('reset',onSpaceReset);placeRequested=false;
   floor.dispose();session=null;placing=false;waiting=false;wasXR=false;tracked=true;studio.visible=true;
@@ -155,6 +187,7 @@ function feedback(){
   if(game.event==='wood'){audio.wood(game.x,game.z);return;}
   if(game.event==='dead'||game.event==='win'){
     art.burst(game.x,.45,game.z,game.phase==='won'?'FINISH':'CRASH');audio.note(game.phase==='won'?84:37,.4,game.x,game.z,.6);pulse(.65);
+    if(game.event==='dead'){showDeath();return;}
     menu.position.set(game.x,game.height+.08,-game.z-1.7);
     menu.rotation.y=0;showMenu(game.phase==='won'?'COURSE COMPLETE':'RUN OVER','SCORE '+game.score+'   /   RETRY');
   }else{
@@ -257,6 +290,7 @@ function frame(ms,frameXR){
   stableFrames++;fpsTime+=frameSeconds;if(fpsTime>=.5){fps=Math.round(stableFrames/fpsTime);stableFrames=0;fpsTime=0;}
   if(ms>=uiAt){
     uiAt=ms+180;$('rescan').hidden=!session||!floor.offerRescan;$('hud').textContent='Lane '+game.furthest+'/'+(game.lanes.length-1)+'  ·  Time '+Math.floor(game.t/60)+':'+String(Math.floor(game.t%60)).padStart(2,'0')+'  ·  Score '+game.score;
+    $('sound').textContent=audio.ctx?.state==='running'&&!audio.muted?'Mute sound':'Enable sound';
     $('hint').textContent=placing?floor.label:
       waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'||game.phase==='won'?game.message:game.phase==='start'?'Begin the crossing':game.kitten==='carrying'?'put kitten in basket':game.kitten==='waiting'&&Math.abs(game.z-game.rescueZ)<game.gap?'pick up crying kitten':(game.lanes[Math.min(game.furthest+1,game.lanes.length-1)].kind==='pendulum'?'Let the weight swing aside, then walk through':'Cross when clear · avoid red hazards');
     $('action').textContent=placing?'Place start':game.phase==='dead'||game.phase==='won'?'Retry':game.phase==='start'?'Start run':'Hop';
