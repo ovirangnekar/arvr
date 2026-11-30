@@ -38,7 +38,7 @@ function showDeath(){
   showMenu('','');
   const score='Score '+game.score;
   if(session&&!session.domOverlayState){
-    deathLabel.userData.write('You suck!! RAN OVER',game.message+' / '+score+' / Select to retry','#ff405b');
+    deathLabel.userData.write('BOO!', 'RAN OVER / '+game.message+' / '+score+' / Select to retry','#ff405b');
     deathView.visible=true;return;
   }
   $('deathReason').textContent=game.message;$('deathScore').textContent=score;
@@ -189,7 +189,7 @@ function feedback(){
     art.burst(game.x,.45,game.z,game.phase==='won'?'FINISH':'CRASH');audio.note(game.phase==='won'?84:37,.4,game.x,game.z,.28);pulse(.65);
     if(game.event==='dead'){showDeath();return;}
     menu.position.set(game.x,game.height+.08,-game.z-1.7);
-    menu.rotation.y=0;showMenu(game.phase==='won'?'COURSE COMPLETE':'You suck!! RAN OVER','SCORE '+game.score+'   /   RETRY');
+    menu.rotation.y=0;showMenu(game.phase==='won'?'COURSE COMPLETE':'BOO!','RAN OVER  /  SCORE '+game.score+'  /  RETRY');
   }else{
     art.burst(game.x,.95,game.z,'+1 COIN');
     audio.note(86,.19,game.x,game.z,.16);pulse(.2);
