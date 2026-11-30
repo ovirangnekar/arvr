@@ -39,6 +39,23 @@ export function board(width=256,height=72){
   };
   return mesh;
 }
+// The shaft and wings share a silhouette across rescue signs and jump pickups.
+function arrow(batch,x,y,z,direction){
+  const red=0xff394c;
+  batch.box(x,y,z,.055,.19,.06,red);
+  for(const side of sides)batch.box(x+side*.052,y+direction*.055,z,.155,.054,.065,red,0,-direction*side*.72);
+}
+function kitten(batch,x,y,z){
+  const fur=0xffb968;
+  batch.box(x,y+.15,z,.28,.25,.36,fur);
+  batch.box(x,y+.35,z-.10,.32,.25,.26,fur);
+  for(const side of sides){
+    batch.box(x+side*.108,y+.51,z-.10,.092,.12,.10,fur,0,-side*.18);
+    batch.box(x+side*.075,y+.37,z-.24,.041,.055,.024,ink);
+  }
+  batch.box(x,y+.31,z-.24,.047,.035,.025,0xff8295);
+  batch.box(x+.12,y+.26,z+.2,.07,.25,.08,fur,0,-.28);
+}
 export class Art {
   constructor(root,debug){
     this.root=root;this.debug=debug;this.stageStart=-1;
@@ -51,6 +68,10 @@ export class Art {
     const shadowMat=new T.MeshBasicMaterial({color:0x21172e,transparent:true,opacity:.25,depthWrite:false});
     this.shadows=new Batch(root,48,shadowMat);
     this.particles=Array.from({length:24},()=>({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0}));
+    this.rescueSigns=['PICK UP','BASKET'].map((title,i)=>{
+      const sign=board(116,34);sign.scale.setScalar(.75);
+      sign.userData.write(title,i?'DROP OFF HERE':'KITTEN','#ff6673');root.add(sign);return sign;
+    });
     this.popup=board(110,32);root.add(this.popup);this.popup.visible=false;this.popTime=0;
   }
   burst(x,y,z,win){
@@ -90,17 +111,32 @@ export class Art {
   draw(game,dt,eye){
     if(this.gap!==game.gap||this.stageStart!==Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2))||this.rest!==game.rest)this.stage(game);
     const b=this.moving,s=this.shadows,d=this.debugBatch;
+    const rz=game.rescueZ,near=Math.abs(game.z-rz)<11;
+    for(let i=0;i<2;i++){
+      const sign=this.rescueSigns[i],x=i?1:-1;
+      sign.visible=near&&(i?game.kitten!=='home':game.kitten==='waiting');
+      if(sign.visible){
+        sign.position.set(x,1.17,-rz);
+        arrow(b,x,.85+.045*Math.sin(game.t*4),rz,-1);
+      }
+    }
+    if(near){
+      b.box(1,.09,rz,.56,.16,.42,0xaa633a);
+      for(const side of sides){
+        b.box(1+side*.26,.20,rz,.07,.22,.46,gold);
+        b.box(1,.20,rz+side*.20,.54,.22,.06,0xe6a55d);
+      }
+      if(game.kitten==='waiting')kitten(b,-1,.015,rz);
+      if(game.kitten==='home')kitten(b,1,.16,rz);
+    }
+    if(game.kitten==='carrying')kitten(b,game.x+.25,.67,game.z+.36);
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;
       if(l.coin){
         const spin=game.t*2.8+i,y=(l.jumpCoin?game.rest+.16:.86)+.07*Math.sin(spin);
         b.box(l.coinX,y,z,.27,.32,.09,ink,spin);b.box(l.coinX,y,z,.24,.27,.115,gold,spin);
         b.box(l.coinX,y,z,.065,.17,.13,cream,spin);
-        if(l.jumpCoin){
-          // A bright upward chevron stays readable while the coin rotates.
-          b.box(l.coinX-.055,y-.33,z,.16,.045,.05,teal,0,.65);
-          b.box(l.coinX+.055,y-.33,z,.16,.045,.05,teal,0,-.65);
-        }
+        if(l.jumpCoin)arrow(b,l.coinX,y-.36,z,1);
         s.box(l.coinX,.006,z,.25,.005,.14,0xffffff);
       }
       if(l.kind==='safe')continue;

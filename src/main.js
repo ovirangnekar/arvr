@@ -147,6 +147,11 @@ function pulse(strength){
 }
 function feedback(){
   if(!game.event)return;
+  if(game.event==='rescue'||game.event==='home'){
+    const home=game.event==='home';
+    art.burst(game.x,.9,game.z,home?'KITTEN HOME':'TO THE BASKET');
+    audio.note(home?84:76,.22,game.x,game.z);pulse(.18);return;
+  }
   if(game.event==='wood'){audio.wood(game.x,game.z);return;}
   if(game.event==='dead'||game.event==='win'){
     art.burst(game.x,.45,game.z,game.phase==='won'?'FINISH':'CRASH');audio.note(game.phase==='won'?84:37,.4,game.x,game.z,.6);pulse(.65);
@@ -252,7 +257,7 @@ function frame(ms,frameXR){
   if(ms>=uiAt){
     uiAt=ms+180;$('rescan').hidden=!session||!floor.offerRescan;$('hud').textContent='Lane '+game.furthest+'/'+(game.lanes.length-1)+'  ·  Time '+Math.floor(game.t/60)+':'+String(Math.floor(game.t%60)).padStart(2,'0')+'  ·  Score '+game.score;
     $('hint').textContent=placing?floor.label:
-      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'||game.phase==='won'?game.message:game.phase==='start'?'Begin the crossing':(game.lanes[Math.min(game.furthest+1,game.lanes.length-1)].kind==='pendulum'?'Let the weight swing aside, then walk through':'Cross when clear · avoid red hazards');
+      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'||game.phase==='won'?game.message:game.phase==='start'?'Begin the crossing':game.kitten==='carrying'?'Carry the kitten to the basket on the right':game.kitten==='waiting'&&Math.abs(game.z-game.rescueZ)<game.gap?'Find the kitten on the left':(game.lanes[Math.min(game.furthest+1,game.lanes.length-1)].kind==='pendulum'?'Let the weight swing aside, then walk through':'Cross when clear · avoid red hazards');
     $('action').textContent=placing?'Place start':game.phase==='dead'||game.phase==='won'?'Retry':game.phase==='start'?'Start run':'Hop';
     $('action').disabled=(placing&&!floor.valid)||waiting;
     if(debug){$('debug').hidden=false;$('debug').textContent=fps+' FPS · 72 Hz physics\n'+(session?floor.diagnostic:'Simulator')+' · '+(renderer.xr.hasDepthSensing()?'depth active':'no depth');}

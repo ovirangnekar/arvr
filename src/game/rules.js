@@ -21,6 +21,9 @@ export class Run {
   reset(gap=this.gap??GAP){
     // Keep the finish at the same physical distance in both modes.
     this.gap=gap;
+    // Both objectives sit on the same dry strip between river rows 2 and 3.
+    this.rescueZ=2.5*gap;
+    this.kitten='waiting';
     const rows=Math.round(END/gap)+1;
     if(this.lanes.length!==rows)this.lanes=Array.from({length:rows},()=>({}));
     this.furthest=0;this.coins=0;this.t=0;this.phase='start';this.message='';
@@ -89,6 +92,13 @@ export class Run {
         }
       }
       if(this.contact<0){this.die('Missed the log');return;}
+    }
+    if(Math.abs(z-this.rescueZ)<Math.min(.35,this.gap/2-.48)){
+      if(this.kitten==='waiting' && Math.abs(x+1)<.38){
+        this.kitten='carrying';this.event='rescue';
+      }else if(this.kitten==='carrying' && Math.abs(x-1)<.38){
+        this.kitten='home';this.event='home';
+      }
     }
     if(lane.coin&&(!lane.jumpCoin||lift>=.16)&&Math.hypot(x-lane.coinX,z-lane.z)<.38){
       lane.coin=false;this.coins++;this.event='coin';

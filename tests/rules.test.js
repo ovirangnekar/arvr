@@ -103,3 +103,14 @@ test('alternate coin spawns require lift even if earlier coins were skipped',()=
   assert.equal(g.coins,1);
  }
 });
+
+test('rescue uses the dry bank in both modes, with pickup before delivery',()=>{
+ for(const gap of [GAP,AR_GAP]){
+  const g=new Run();g.reset(gap);g.begin();
+  for(const [x,state,event] of [[1,'waiting',''],[-1,'carrying','rescue'],[0,'carrying',''],[1,'home','home'],[1,'home','']]){
+   g.tick(x,g.rescueZ,1.52,STEP);
+   assert.equal(g.phase,'play');assert.equal(g.kitten,state);assert.equal(g.event,event);
+  }
+  g.reset();assert.equal(g.kitten,'waiting');
+ }
+});

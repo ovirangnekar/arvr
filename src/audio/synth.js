@@ -1,3 +1,4 @@
+const bass=[48,44,51,46];
 const melody=[60,0,67,72,0,67,63,0,58,0,65,70,0,65,62,0];
 export class Synth {
   constructor(){this.muted=false;this.beat=0;this.next=0;}
@@ -12,6 +13,11 @@ export class Synth {
         osc.connect(gain);gain.connect(pan);pan.connect(this.master);gain.gain.value=.0001;osc.start();
         return {osc,gain,pan};
       });this.index=0;
+    }
+    if(!this.cry){
+      this.cry=this.ctx.createOscillator();this.cry.type="triangle";
+      this.cryGain=this.ctx.createGain();this.cryGain.gain.value=0;
+      this.cry.connect(this.cryGain);this.cryGain.connect(this.master);this.cry.start();this.nextCry=0;
     }
     this.ctx.resume().catch(()=>{});
   }
@@ -33,12 +39,20 @@ export class Synth {
     if(!this.ctx)return;
     this.ctx.listener.setPosition(game.x,game.height,-game.z);
     this.ctx.listener.setOrientation(Math.sin(heading),0,-Math.cos(heading),0,1,0);
-    if(game.phase!=='play')return;
-    if(game.t<this.next-.5)this.next=0;
-    if(game.t>=this.next){
-      const key=melody[this.beat++%melody.length];this.next=game.t+.19;
-      if(key)this.note(key,.14,game.x,game.z,.09);
-      if(this.beat%4===0)this.note(36,.17,game.x,game.z,.17);
+    const now=this.ctx.currentTime;
+    if(game.phase==='play' && game.kitten==='waiting' && Math.hypot(game.x+1,game.z-game.rescueZ)<3.4 && now>=this.nextCry){
+      this.nextCry=now+3;
+      const pitch=this.cry.frequency,gain=this.cryGain.gain;
+      pitch.setValueAtTime(590,now);pitch.exponentialRampToValueAtTime(860,now+.10);
+      pitch.exponentialRampToValueAtTime(440,now+.36);
+      gain.setValueAtTime(.0001,now);gain.exponentialRampToValueAtTime(.23,now+.06);
+      gain.exponentialRampToValueAtTime(.0001,now+.38);
+    }
+
+    if(now>=this.next){
+      const key=melody[this.beat++%melody.length];this.next=now+.20;
+      if(key)this.note(key,.14,game.x,game.z,.058);
+      if(this.beat%4===0)this.note(bass[Math.floor((this.beat-1)/8)%4],.32,game.x,game.z,.075);
     }
   }
 }
