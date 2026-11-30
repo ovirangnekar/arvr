@@ -48,13 +48,13 @@ export class Synth {
     this.ctx.listener.setPosition(game.x,game.height,-game.z);
     this.ctx.listener.setOrientation(Math.sin(heading),0,-Math.cos(heading),0,1,0);
     const now=this.ctx.currentTime;
-    if(game.phase==='play' && game.kitten==='waiting' && Math.hypot(game.x+1,game.z-game.rescueZ)<3.4 && now>=this.nextCry){
+    if(game.phase==='play' && game.kitten==='waiting' && Math.hypot(game.x-game.rescueX,game.z-game.rescueZ)<3.4 && now>=this.nextCry){
       this.nextCry=now+3;
       const pitch=this.cry.frequency,gain=this.cryGain.gain;
-      pitch.setValueAtTime(590,now);pitch.exponentialRampToValueAtTime(860,now+.10);
-      pitch.exponentialRampToValueAtTime(440,now+.36);
+      pitch.setValueAtTime(630,now);pitch.exponentialRampToValueAtTime(710,now+.09);
+      pitch.exponentialRampToValueAtTime(335,now+.62);
       gain.setValueAtTime(.0001,now);gain.exponentialRampToValueAtTime(.23,now+.06);
-      gain.exponentialRampToValueAtTime(.0001,now+.38);
+      gain.exponentialRampToValueAtTime(.0001,now+.67);
     }
 
   }

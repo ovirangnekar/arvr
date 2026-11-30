@@ -107,8 +107,8 @@ test('alternate coin spawns require lift even if earlier coins were skipped',()=
 test('rescue uses the dry bank in both modes, with pickup before delivery',()=>{
  for(const gap of [GAP,AR_GAP]){
   const g=new Run();g.reset(gap);g.begin();
-  assert.ok(Math.abs(g.basketZ-g.rescueZ-gap)<1e-8);
-  for(const [x,z,state,event] of [[1,g.basketZ,'waiting',''],[-1,g.rescueZ,'carrying','rescue'],[1,g.rescueZ,'carrying',''],[1,g.basketZ,'home','home'],[1,g.basketZ,'home','']]){
+  assert.ok(Math.abs(g.basketZ-g.rescueZ-4*gap)<1e-8);
+  for(const [x,z,state,event] of [[-1,g.rescueZ,'waiting',''],[g.rescueX,g.rescueZ,'carrying','rescue'],[g.basketX,g.rescueZ+gap,'carrying',''],[1,g.basketZ,'carrying',''],[g.basketX,g.basketZ,'home','home'],[g.basketX,g.basketZ,'home','']]){
    g.tick(x,z,1.52,STEP);
    assert.equal(g.phase,'play');assert.equal(g.kitten,state);assert.equal(g.event,event);
   }

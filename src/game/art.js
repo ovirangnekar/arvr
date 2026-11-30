@@ -45,12 +45,16 @@ function arrow(batch,x,y,z,direction){
   batch.box(x,y,z,.055,.19,.06,red);
   for(const side of sides)batch.box(x+side*.052,y+direction*.055,z,.155,.054,.065,red,0,-direction*side*.72);
 }
-function kitten(batch,x,y,z){
+function kitten(batch,x,y,z,sad=false){
   const fur=0xffb968;
   batch.box(x,y+.15,z,.28,.25,.36,fur);
   batch.box(x,y+.35,z-.10,.32,.25,.26,fur);
   for(const side of sides){
     batch.box(x+side*.108,y+.51,z-.10,.092,.12,.10,fur,0,-side*.18);
+    if(sad){
+      batch.box(x+side*.075,y+.408,z-.245,.079,.018,.026,ink,0,-side*.35);
+      batch.box(x+side*.084,y+.322,z-.244,.027,.052,.022,0x78daff);
+    }
     batch.box(x+side*.075,y+.37,z-.24,.041,.055,.024,ink);
   }
   batch.box(x,y+.31,z-.24,.047,.035,.025,0xff8295);
@@ -113,21 +117,27 @@ export class Art {
     const b=this.moving,s=this.shadows,d=this.debugBatch;
     const rz=game.rescueZ,bz=game.basketZ,near=Math.abs(game.z-rz)<11,basketNear=Math.abs(game.z-bz)<11;
     for(let i=0;i<2;i++){
-      const sign=this.rescueSigns[i],x=i?1:-1,z=i?bz:rz;
+      const sign=this.rescueSigns[i],x=i?game.basketX:game.rescueX,z=i?bz:rz;
       sign.visible=(i?basketNear:near)&&(i?game.kitten!=='home':game.kitten==='waiting');
       if(sign.visible){
         sign.position.set(x,1.17,-z);
         arrow(b,x,.85+.045*Math.sin(game.t*4),z,-1);
       }
     }
-    if(near&&game.kitten==='waiting')kitten(b,-1,.015,rz);
+    if(near){
+      const x=game.rescueX;
+      // An L-shaped curb marks the dead end; the inboard approach stays open.
+      b.box(x-.25,.16,rz,.09,.32,.64,0x514054);
+      b.box(x,.16,rz+.28,.58,.32,.09,0x514054);
+      if(game.kitten==='waiting')kitten(b,x,.015,rz,true);
+    }
     if(basketNear){
-      b.box(1,.09,bz,.56,.16,.42,0xaa633a);
+      b.box(game.basketX,.09,bz,.56,.16,.42,0xaa633a);
       for(const side of sides){
-        b.box(1+side*.26,.20,bz,.07,.22,.46,gold);
-        b.box(1,.20,bz+side*.20,.54,.22,.06,0xe6a55d);
+        b.box(game.basketX+side*.26,.20,bz,.07,.22,.46,gold);
+        b.box(game.basketX,.20,bz+side*.20,.54,.22,.06,0xe6a55d);
       }
-      if(game.kitten==='home')kitten(b,1,.16,bz);
+      if(game.kitten==='home')kitten(b,game.basketX,.16,bz);
     }
     if(game.kitten==='carrying')kitten(b,game.x+.25,.67,game.z+.36);
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){

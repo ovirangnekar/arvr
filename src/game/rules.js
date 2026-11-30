@@ -21,9 +21,11 @@ export class Run {
   reset(gap=this.gap??GAP){
     // Keep the finish at the same physical distance in both modes.
     this.gap=gap;
-    // Carry the kitten across row 3 to the next dry strip.
+    // Keep both targets reachable from inside the course boundary.
+    this.rescueX=-HALF_WIDTH+.18;
+    this.basketX=-this.rescueX;
     this.rescueZ=2.5*gap;
-    this.basketZ=3.5*gap;
+    this.basketZ=this.rescueZ+4*gap;
     this.kitten='waiting';
     const rows=Math.round(END/gap)+1;
     if(this.lanes.length!==rows)this.lanes=Array.from({length:rows},()=>({}));
@@ -96,9 +98,9 @@ export class Run {
     }
     const objectiveZ=this.kitten==='carrying'?this.basketZ:this.rescueZ;
     if(Math.abs(z-objectiveZ)<Math.min(.35,this.gap/2-.48)){
-      if(this.kitten==='waiting' && Math.abs(x+1)<.38){
+      if(this.kitten==='waiting' && Math.abs(x-this.rescueX)<.38){
         this.kitten='carrying';this.event='rescue';
-      }else if(this.kitten==='carrying' && Math.abs(x-1)<.38){
+      }else if(this.kitten==='carrying' && Math.abs(x-this.basketX)<.38){
         this.kitten='home';this.event='home';
       }
     }
