@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {END} from './rules.js';
+import {END,PIVOT,ARM,BOB,swingAngle} from './rules.js';
 const sides=[-1,1],postX=[-2.72,2.72],edges=[-.46,.46];
 const laneThickness=.022;
 const ink=0x252038,cream=0xffeab9,gold=0xffb832,teal=0x38ceb3;
@@ -71,6 +71,10 @@ export class Art {
           b.box(x,.62,z,.30,1.24,.30,teal);b.box(x,1.24,z,.4,.15,.4,ink);
           b.box(x,1.34,z,.31,.08,.31,gold);
         }
+      }else if(l.kind==='pendulum'){
+        for(const x of postX)b.box(x,PIVOT/2,z,.16,PIVOT,.16,teal);
+        b.box(0,PIVOT,z,5.6,.16,.17,ink);
+        for(let n=-5;n<=5;n++)b.box(n*.47,.005,z,.24,.01,.05,gold);
       }else if(l.kind==='road'){
         // Box origins are at their centres. Put the visible top on local Y=0.
         b.box(0,-laneThickness/2,z,10.9,laneThickness,.98,0x444354);
@@ -95,6 +99,15 @@ export class Art {
         s.box(l.coinX,.006,z,.25,.005,.14,0xffffff);
       }
       if(l.kind==='safe')continue;
+      if(l.kind==='pendulum'){
+        const angle=swingAngle(game.t),x=ARM*Math.sin(angle),y=PIVOT-ARM*Math.cos(angle);
+        b.box(x/2,(PIVOT+y)/2,z,.07,ARM,.07,cream,0,angle);
+        b.box(x,y,z,2*BOB,2*BOB,2*BOB,0xe95a40);
+        b.box(x,y,z,2*BOB+.01,.12,2*BOB+.01,gold);
+        s.box(x,.004,z,.78,.002,.78,0xffffff);
+        if(this.debug)d.box(x,y,z,2*BOB,2*BOB,2*BOB,0xff2277);
+        continue;
+      }
       for(let k=0;k<game.moverCount(l);k++){
         const x=game.mover(l,k),w=game.width(l,k),dir=l.speed>0?1:-1;
         if(l.kind==='river'){

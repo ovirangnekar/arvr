@@ -23,6 +23,12 @@ export class Synth {
     const gain=v.gain.gain;gain.cancelScheduledValues(t);gain.setValueAtTime(.0001,t);
     gain.exponentialRampToValueAtTime(volume,t+.008);gain.exponentialRampToValueAtTime(.0001,t+duration);
   }
+  wood(x,z){
+    // Short, inharmonic resonances give the impact a hollow wooden knock.
+    const pitch=53+Math.floor(Math.random()*3);
+    this.note(pitch,.092,x,z,.42);
+    this.note(pitch+19,.032,x,z,.20);
+  }
   update(game,heading){
     if(!this.ctx)return;
     this.ctx.listener.setPosition(game.x,game.height,-game.z);
