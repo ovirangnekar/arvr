@@ -4,9 +4,9 @@ import {Run,STEP,GAP,AR_GAP,END,HALF_WIDTH} from '../src/game/rules.js';
 function start(seed=42){const game=new Run(seed);game.begin();return game;}
 test('crossing is a reproducible forward course with safe banks and finish',()=>{
  const a=start(),b=start();assert.equal(END,38.4);assert.deepEqual(a.lanes,b.lanes);
- assert.equal(a.lanes.length,33);assert.equal(a.lanes[0].kind,'safe');
- for(let i=8;i<33;i+=4)assert.equal(a.lanes[i].kind,'safe');
- a.tick(0,END,1.52,STEP);assert.equal(a.phase,'won');assert.equal(a.furthest,32);
+ assert.equal(a.lanes.length,17);assert.equal(a.lanes[0].kind,'safe');
+ for(let i=8;i<a.lanes.length;i+=4)assert.equal(a.lanes[i].kind,'safe');
+ a.tick(0,END,1.52,STEP);assert.equal(a.phase,'won');assert.equal(a.furthest,16);
  a.tick(0,END,1.52,STEP);assert.equal(a.event,'');
  a.reset();assert.equal(a.phase,'start');assert.equal(a.coins,0);
 });
@@ -57,7 +57,7 @@ test('AR has wider banks through retry and keeps the same finish',()=>{
  assert.ok(Math.abs(g.lanes.at(-1).z-END)<1e-8);
  assert.equal(g.lanes[2].spiked,-1);
  g.begin();g.tick(0,END,1.52,STEP);assert.equal(g.phase,'won');
- g.reset(GAP);assert.equal(g.lanes[1].z,1.2);
+ g.reset(GAP);assert.equal(g.lanes[1].z,2.4);
 });
 
 test('opening order, safe logs and swinging gap stay readable across seeds',()=>{
