@@ -87,3 +87,19 @@ test('AR waiting strips tolerate half a metre of sway throughout a hazard cycle'
   }
  }
 });
+
+test('alternate coin spawns require lift even if earlier coins were skipped',()=>{
+ for(const gap of [GAP,AR_GAP]){
+  const g=start();g.reset(gap);g.begin();
+  const coins=g.lanes.filter(l=>l.coin);
+  assert.ok(coins.length>=3);
+  coins.forEach((l,i)=>assert.equal(l.jumpCoin,i%2===1));
+  const high=coins[1];
+  g.tick(high.coinX,high.z,g.rest+.08,STEP);assert.equal(g.coins,0);
+  g.tick(high.coinX,high.z,g.rest+.20,STEP);assert.equal(g.coins,1);
+  g.tick(high.coinX,high.z,g.rest+.22,STEP);assert.equal(g.coins,1);
+  g.reset();g.begin();g.hop();
+  for(let i=0;i<8;i++)g.tick(high.coinX,high.z,g.rest,STEP);
+  assert.equal(g.coins,1);
+ }
+});

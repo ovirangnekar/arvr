@@ -93,9 +93,14 @@ export class Art {
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;
       if(l.coin){
-        const spin=game.t*2.8+i,y=.86+.07*Math.sin(spin);
+        const spin=game.t*2.8+i,y=(l.jumpCoin?game.rest+.16:.86)+.07*Math.sin(spin);
         b.box(l.coinX,y,z,.27,.32,.09,ink,spin);b.box(l.coinX,y,z,.24,.27,.115,gold,spin);
         b.box(l.coinX,y,z,.065,.17,.13,cream,spin);
+        if(l.jumpCoin){
+          // A bright upward chevron stays readable while the coin rotates.
+          b.box(l.coinX-.055,y-.33,z,.16,.045,.05,teal,0,.65);
+          b.box(l.coinX+.055,y-.33,z,.16,.045,.05,teal,0,-.65);
+        }
         s.box(l.coinX,.006,z,.25,.005,.14,0xffffff);
       }
       if(l.kind==='safe')continue;

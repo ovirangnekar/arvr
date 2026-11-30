@@ -26,6 +26,7 @@ export class Run {
     this.furthest=0;this.coins=0;this.t=0;this.phase='start';this.message='';
     this.air=0;this.velocity=0;this.event='';this.contact=-1;
     this.x=0;this.z=0;this.height=1.52;this.rest=1.52;this.motion=0;
+    let coinSpawns=0;
     for(let i=0;i<this.lanes.length;i++){
       const lane=this.lanes[i],section=Math.floor(i/4);
       const r=(n)=>{let x=(this.seed+i*374761393+n*668265263)|0;x=Math.imul(x^(x>>>13),1274126177);return ((x^(x>>>16))>>>0)/4294967296;};
@@ -36,6 +37,8 @@ export class Run {
       lane.count=lane.kind==='road'?(r(4)<.38?3:2):3;
       lane.seed=r(5)*PERIOD;
       lane.coin=lane.kind==='safe'&&i>0&&i<this.lanes.length-1;
+      // Count spawns so skipping a coin never changes the next pickup.
+      lane.jumpCoin=lane.coin && ++coinSpawns%2===0;
       lane.coinX=r(6)<.5?-.85:.85;
       // Beginner rivers are all safe logs. Later, only four-log sets can have a spike.
       if(lane.kind==='river')lane.count=r(8)<.5?3:4;
@@ -87,7 +90,7 @@ export class Run {
       }
       if(this.contact<0){this.die('Missed the log');return;}
     }
-    if(lane.coin&&Math.hypot(x-lane.coinX,z-lane.z)<.38){
+    if(lane.coin&&(!lane.jumpCoin||lift>=.16)&&Math.hypot(x-lane.coinX,z-lane.z)<.38){
       lane.coin=false;this.coins++;this.event='coin';
     }
     this.furthest=Math.max(this.furthest,row);
