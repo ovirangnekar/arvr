@@ -1,7 +1,7 @@
 // A forward-only course. Hazards repeat in bounded patterns with a safe bank
 // between crossings, so the player can stop, observe, and choose a clear gap.
 export const GAP=1.2, END=32*GAP, HALF_WIDTH=2.4, RADIUS=.16, STEP=1/72;
-export const AR_GAP=1.6;
+export const AR_GAP=2.4;
 const PERIOD=11;
 const opening=['safe','road','river','river','river','river','safe','pendulum'];
 export const PIVOT=2.45, ARM=1.72, BOB=.40;

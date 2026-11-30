@@ -53,7 +53,7 @@ test('virtual hop retains gravity',()=>{
 
 test('AR has wider banks through retry and keeps the same finish',()=>{
  const g=start();g.reset(AR_GAP);g.reset();
- assert.equal(g.lanes[1].z,1.6);
+ assert.equal(g.lanes[1].z,2.4);
  assert.ok(Math.abs(g.lanes.at(-1).z-END)<1e-8);
  assert.equal(g.lanes[2].spiked,-1);
  g.begin();g.tick(0,END,1.52,STEP);assert.equal(g.phase,'won');
@@ -75,4 +75,15 @@ test('wood sounds on contact and re-entry only',()=>{
  g.tick(0,l.z,1.52,STEP);assert.equal(g.event,'wood');
  g.tick(0,l.z,1.52,STEP);assert.equal(g.event,'');
  g.tick(0,l.z-.52,1.52,STEP);g.tick(0,l.z,1.52,STEP);assert.equal(g.event,'wood');
+});
+
+test('AR waiting strips tolerate half a metre of sway throughout a hazard cycle',()=>{
+ const g=new Run(42);g.reset(AR_GAP);g.begin();
+ for(let row=1;row<g.lanes.length-1;row++){
+  const middle=(g.lanes[row].z+g.lanes[row+1].z)/2;
+  for(let frame=0;frame<30/STEP;frame++){
+   g.tick(0,middle+.5*Math.sin(frame*STEP),1.52,STEP);
+   assert.equal(g.phase,'play');
+  }
+ }
 });
