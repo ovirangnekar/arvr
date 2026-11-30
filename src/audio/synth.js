@@ -1,4 +1,4 @@
-const masterLevel=.32;
+const masterLevel=.22;
 const bass=[48,44,51,46];
 const melody=[60,0,67,72,0,67,63,0,58,0,65,70,0,65,62,0];
 export class Synth {
@@ -41,8 +41,8 @@ export class Synth {
   wood(x,z){
     // Short, inharmonic resonances give the impact a hollow wooden knock.
     const pitch=53+Math.floor(Math.random()*3);
-    this.note(pitch,.092,x,z,.42);
-    this.note(pitch+19,.032,x,z,.20);
+    this.note(pitch,.092,x,z,.24);
+    this.note(pitch+19,.032,x,z,.11);
   }
   update(game,heading){
     if(!this.ctx)return;
@@ -54,7 +54,7 @@ export class Synth {
       const pitch=this.cry.frequency,gain=this.cryGain.gain;
       pitch.setValueAtTime(630,now);pitch.exponentialRampToValueAtTime(710,now+.09);
       pitch.exponentialRampToValueAtTime(335,now+.62);
-      gain.setValueAtTime(.0001,now);gain.exponentialRampToValueAtTime(.23,now+.06);
+      gain.setValueAtTime(.0001,now);gain.exponentialRampToValueAtTime(.14,now+.06);
       gain.exponentialRampToValueAtTime(.0001,now+.67);
     }
 
@@ -67,10 +67,10 @@ export class Synth {
       const step=this.beat++,t=this.next;
       this.next+=.15;
       const lead=melody[step%melody.length];
-      if(lead)this.tone(0,lead+12,t,.19,.29);
-      if(step%2===0)this.tone(1,bass[Math.floor(step/8)%4]+(step%4===2?7:0),t,.23,.19);
-      if(step%4===0)this.tone(2,56,t,.10,.24);
-      else if(step%4===2)this.tone(2,79,t,.045,.12);
+      if(lead)this.tone(0,lead+12,t,.19,.15);
+      if(step%2===0)this.tone(1,bass[Math.floor(step/8)%4]+(step%4===2?7:0),t,.23,.105);
+      if(step%4===0)this.tone(2,56,t,.10,.12);
+      else if(step%4===2)this.tone(2,79,t,.045,.065);
     }
   }
   tone(index,midi,t,length,volume){

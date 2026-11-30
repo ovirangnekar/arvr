@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {END,PIVOT,ARM,BOB,swingAngle} from './rules.js';
+import {END} from './rules.js';
 const sides=[-1,1],postX=[-2.72,2.72],edges=[-.46,.46];
 const laneThickness=.022;
 const ink=0x252038,cream=0xffeab9,gold=0xffb832,teal=0x38ceb3;
@@ -39,27 +39,6 @@ export function board(width=256,height=72){
   };
   return mesh;
 }
-// The shaft and wings share a silhouette across rescue signs and jump pickups.
-function arrow(batch,x,y,z,direction){
-  const red=0xff394c;
-  batch.box(x,y,z,.055,.19,.06,red);
-  for(const side of sides)batch.box(x+side*.052,y+direction*.055,z,.155,.054,.065,red,0,-direction*side*.72);
-}
-function kitten(batch,x,y,z,sad=false){
-  const fur=0xffb968;
-  batch.box(x,y+.15,z,.28,.25,.36,fur);
-  batch.box(x,y+.35,z-.10,.32,.25,.26,fur);
-  for(const side of sides){
-    batch.box(x+side*.108,y+.51,z-.10,.092,.12,.10,fur,0,-side*.18);
-    if(sad){
-      batch.box(x+side*.075,y+.408,z-.245,.079,.018,.026,ink,0,-side*.35);
-      batch.box(x+side*.084,y+.322,z-.244,.027,.052,.022,0x78daff);
-    }
-    batch.box(x+side*.075,y+.37,z-.24,.041,.055,.024,ink);
-  }
-  batch.box(x,y+.31,z-.24,.047,.035,.025,0xff8295);
-  batch.box(x+.12,y+.26,z+.2,.07,.25,.08,fur,0,-.28);
-}
 export class Art {
   constructor(root,debug){
     this.root=root;this.debug=debug;this.stageStart=-1;
@@ -72,10 +51,6 @@ export class Art {
     const shadowMat=new T.MeshBasicMaterial({color:0x21172e,transparent:true,opacity:.25,depthWrite:false});
     this.shadows=new Batch(root,48,shadowMat);
     this.particles=Array.from({length:24},()=>({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0}));
-    this.rescueSigns=['pick up crying kitten','put kitten in basket'].map((title)=>{
-      const sign=board(240,42);sign.scale.setScalar(.75);
-      sign.userData.write(title,'','#ff6673');root.add(sign);return sign;
-    });
     this.popup=board(110,32);root.add(this.popup);this.popup.visible=false;this.popTime=0;
   }
   burst(x,y,z,win){
@@ -96,10 +71,6 @@ export class Art {
           b.box(x,.62,z,.30,1.24,.30,teal);b.box(x,1.24,z,.4,.15,.4,ink);
           b.box(x,1.34,z,.31,.08,.31,gold);
         }
-      }else if(l.kind==='pendulum'){
-        for(const x of postX)b.box(x,PIVOT/2,z,.16,PIVOT,.16,teal);
-        b.box(0,PIVOT,z,5.6,.16,.17,ink);
-        for(let n=-5;n<=5;n++)b.box(n*.47,.005,z,.24,.01,.05,gold);
       }else if(l.kind==='road'){
         // Box origins are at their centres. Put the visible top on local Y=0.
         b.box(0,-laneThickness/2,z,10.9,laneThickness,.98,0x444354);
@@ -115,50 +86,15 @@ export class Art {
   draw(game,dt,eye){
     if(this.gap!==game.gap||this.stageStart!==Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2))||this.rest!==game.rest)this.stage(game);
     const b=this.moving,s=this.shadows,d=this.debugBatch;
-    const rz=game.rescueZ,bz=game.basketZ,near=Math.abs(game.z-rz)<11,basketNear=Math.abs(game.z-bz)<11;
-    for(let i=0;i<2;i++){
-      const sign=this.rescueSigns[i],x=i?game.basketX:game.rescueX,z=i?bz:rz;
-      sign.visible=(i?basketNear:near)&&(i?game.kitten!=='home':game.kitten==='waiting');
-      if(sign.visible){
-        sign.position.set(x,1.17,-z);
-        arrow(b,x,.85+.045*Math.sin(game.t*4),z,-1);
-      }
-    }
-    if(near){
-      const x=game.rescueX;
-      // An L-shaped curb marks the dead end; the inboard approach stays open.
-      b.box(x+.25,.16,rz,.09,.32,.64,0x514054);
-      b.box(x,.16,rz+.28,.58,.32,.09,0x514054);
-      if(game.kitten==='waiting')kitten(b,x,.015,rz,true);
-    }
-    if(basketNear){
-      b.box(game.basketX,.09,bz,.56,.16,.42,0xaa633a);
-      for(const side of sides){
-        b.box(game.basketX+side*.26,.20,bz,.07,.22,.46,gold);
-        b.box(game.basketX,.20,bz+side*.20,.54,.22,.06,0xe6a55d);
-      }
-      if(game.kitten==='home')kitten(b,game.basketX,.16,bz);
-    }
-    if(game.kitten==='carrying')kitten(b,game.x+.25,.67,game.z+.36);
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;
       if(l.coin){
-        const spin=game.t*2.8+i,y=(l.jumpCoin?game.rest+.16:.86)+.07*Math.sin(spin);
+        const spin=game.t*2.8+i,y=.86+.07*Math.sin(spin);
         b.box(l.coinX,y,z,.27,.32,.09,ink,spin);b.box(l.coinX,y,z,.24,.27,.115,gold,spin);
         b.box(l.coinX,y,z,.065,.17,.13,cream,spin);
-        if(l.jumpCoin)arrow(b,l.coinX,y-.36,z,1);
         s.box(l.coinX,.006,z,.25,.005,.14,0xffffff);
       }
       if(l.kind==='safe')continue;
-      if(l.kind==='pendulum'){
-        const angle=swingAngle(game.t),x=ARM*Math.sin(angle),y=PIVOT-ARM*Math.cos(angle);
-        b.box(x/2,(PIVOT+y)/2,z,.07,ARM,.07,cream,0,angle);
-        b.box(x,y,z,2*BOB,2*BOB,2*BOB,0xe95a40);
-        b.box(x,y,z,2*BOB+.01,.12,2*BOB+.01,gold);
-        s.box(x,.004,z,.78,.002,.78,0xffffff);
-        if(this.debug)d.box(x,y,z,2*BOB,2*BOB,2*BOB,0xff2277);
-        continue;
-      }
       for(let k=0;k<game.moverCount(l);k++){
         const x=game.mover(l,k),w=game.width(l,k),dir=l.speed>0?1:-1;
         if(l.kind==='river'){

@@ -91,7 +91,7 @@ function action(){
   }
   if(game.phase==='dead'||game.phase==='won'){retry();return;}
   if(waiting)return;
-  if(game.phase==='start'){if(session)game.height=inputHead.y;game.begin();previous.copy(inputHead);showMenu('','');}else if(game.air===0){game.hop();audio.note(71,.10,game.x,game.z,.2);}
+  if(game.phase==='start'){if(session)game.height=inputHead.y;game.begin();previous.copy(inputHead);showMenu('','');}else if(game.air===0){game.hop();audio.note(71,.10,game.x,game.z,.12);}
 }
 $('rescan').onclick=()=>{if(session)recalibrate();};
 $('action').onclick=action;$('exit').onclick=()=>session?.end();
@@ -182,17 +182,17 @@ function feedback(){
   if(game.event==='rescue'||game.event==='home'){
     const home=game.event==='home';
     art.burst(game.x,.9,game.z,home?'KITTEN HOME':'TO THE BASKET');
-    audio.note(home?84:76,.22,game.x,game.z);pulse(.18);return;
+    audio.note(home?84:76,.22,game.x,game.z,.18);pulse(.18);return;
   }
   if(game.event==='wood'){audio.wood(game.x,game.z);return;}
   if(game.event==='dead'||game.event==='win'){
-    art.burst(game.x,.45,game.z,game.phase==='won'?'FINISH':'CRASH');audio.note(game.phase==='won'?84:37,.4,game.x,game.z,.6);pulse(.65);
+    art.burst(game.x,.45,game.z,game.phase==='won'?'FINISH':'CRASH');audio.note(game.phase==='won'?84:37,.4,game.x,game.z,.28);pulse(.65);
     if(game.event==='dead'){showDeath();return;}
     menu.position.set(game.x,game.height+.08,-game.z-1.7);
     menu.rotation.y=0;showMenu(game.phase==='won'?'COURSE COMPLETE':'RUN OVER','SCORE '+game.score+'   /   RETRY');
   }else{
     art.burst(game.x,.95,game.z,'+1 COIN');
-    audio.note(86,.19,game.x,game.z);pulse(.2);
+    audio.note(86,.19,game.x,game.z,.16);pulse(.2);
     game.message='Coin collected';
   }
 }
