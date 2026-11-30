@@ -22,7 +22,7 @@ export class Run {
     // Keep the finish at the same physical distance in both modes.
     this.gap=gap;
     // Keep both targets reachable from inside the course boundary.
-    this.rescueX=-HALF_WIDTH+.18;
+    this.rescueX=HALF_WIDTH-.18;
     this.basketX=-this.rescueX;
     this.rescueZ=2.5*gap;
     this.basketZ=this.rescueZ+4*gap;

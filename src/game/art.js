@@ -72,9 +72,9 @@ export class Art {
     const shadowMat=new T.MeshBasicMaterial({color:0x21172e,transparent:true,opacity:.25,depthWrite:false});
     this.shadows=new Batch(root,48,shadowMat);
     this.particles=Array.from({length:24},()=>({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0}));
-    this.rescueSigns=['PICK UP','BASKET'].map((title,i)=>{
-      const sign=board(116,34);sign.scale.setScalar(.75);
-      sign.userData.write(title,i?'DROP OFF HERE':'KITTEN','#ff6673');root.add(sign);return sign;
+    this.rescueSigns=['pick up crying kitten','put kitten in basket'].map((title)=>{
+      const sign=board(240,42);sign.scale.setScalar(.75);
+      sign.userData.write(title,'','#ff6673');root.add(sign);return sign;
     });
     this.popup=board(110,32);root.add(this.popup);this.popup.visible=false;this.popTime=0;
   }
@@ -127,7 +127,7 @@ export class Art {
     if(near){
       const x=game.rescueX;
       // An L-shaped curb marks the dead end; the inboard approach stays open.
-      b.box(x-.25,.16,rz,.09,.32,.64,0x514054);
+      b.box(x+.25,.16,rz,.09,.32,.64,0x514054);
       b.box(x,.16,rz+.28,.58,.32,.09,0x514054);
       if(game.kitten==='waiting')kitten(b,x,.015,rz,true);
     }
