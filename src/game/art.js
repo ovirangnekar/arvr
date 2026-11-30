@@ -61,6 +61,7 @@ export class Art {
     this.popup.position.set(x,y+.22,-z);this.popup.userData.write(win);this.popTime=.8;
   }
   stage(game){
+    // Rebuild static lane surfaces only after the visible window shifts.
     const b=this.fixed;
     this.stageStart=Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2));
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
@@ -84,8 +85,10 @@ export class Art {
     b.finish();this.gap=game.gap;this.rest=game.rest;
   }
   draw(game,dt,eye){
+    // Keep only the current and nearby lanes in the instance buffers.
     if(this.gap!==game.gap||this.stageStart!==Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2))||this.rest!==game.rest)this.stage(game);
     const b=this.moving,s=this.shadows,d=this.debugBatch;
+    // Movers and coins change position each frame, so they share a dynamic pool.
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){
       const l=game.lanes[i],z=l.z;
       if(l.coin){

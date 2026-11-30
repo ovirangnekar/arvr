@@ -6,6 +6,7 @@ export class Synth {
   unlock(){
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
     if(!this.ctx){
+      // Keep one shared audio context so mobile browsers can unlock it on a tap.
       this.ctx=new AC();this.master=this.ctx.createGain();this.master.gain.value=masterLevel;this.master.connect(this.ctx.destination);
       // Fixed voices are reused for notes, engine cues and pickups.
       this.voices=Array.from({length:8},(_,i)=>{
@@ -63,6 +64,7 @@ export class Synth {
     if(!this.ctx||this.muted||this.ctx.state!=='running')return;
     const now=this.ctx.currentTime;
     if(this.next<now)this.next=now;
+    // Schedule a short look-ahead window to avoid gaps between animation frames.
     while(this.next<now+.08){
       const step=this.beat++,t=this.next;
       this.next+=.15;

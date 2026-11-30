@@ -5,6 +5,7 @@ import {Floor} from './ar/floor.js';
 import {Synth} from './audio/synth.js';
 
 const $=id=>document.getElementById(id), debug=new URLSearchParams(location.search).has('debug');
+// The transparent renderer lets the live camera feed remain visible in AR.
 const scene=new T.Scene(),root=new T.Group(),camera=new T.PerspectiveCamera(66,1,.04,60);
 scene.add(root,camera);camera.rotation.order='YXZ';
 let renderer;
@@ -82,6 +83,7 @@ function retry(){
   else {yaw=0;pitch=-.14;game.begin();showMenu('','');}
 }
 function action(){
+  // A single action handles taps, keyboard input, and XR controller selection.
   audio.unlock();
   if(session && (!wasXR || !tracked))return;
   if(session && placing){
@@ -145,6 +147,8 @@ $('enter').onclick=async()=>{
   if(session)return;audio.unlock();$('enter').disabled=true;$('status').textContent='';
   try{
     if(!navigator.xr)throw Error('WebXR unavailable. Desktop practice is ready.');
+    // Hit testing is required for the aimed scanner. Plane detection, anchors,
+    // depth, and the DOM overlay are used when the browser exposes them.
     const s=await navigator.xr.requestSession('immersive-ar',{
       requiredFeatures:new URLSearchParams(location.search).has('down')?['local']:['local','hit-test'],optionalFeatures:[...(new URLSearchParams(location.search).has('down')?['hit-test']:[]),'plane-detection','anchors','depth-sensing','dom-overlay'],
       depthSensing:{usagePreference:['gpu-optimized'],dataFormatPreference:['float32','luminance-alpha']},domOverlay:{root:$('overlay')}
@@ -178,6 +182,7 @@ function pulse(strength){
   if(!sent)navigator.vibrate?.(22);
 }
 function feedback(){
+  // Game rules emit one event per fixed step; this turns it into sound and UI.
   if(!game.event)return;
   if(game.event==='rescue'||game.event==='home'){
     const home=game.event==='home';
@@ -212,6 +217,7 @@ function physics(dt){
 }
 function frame(ms,frameXR){
   audio.music();
+  // Clamp long pauses, then accumulate time for fixed-size physics steps.
   const frameSeconds=Math.max(0,(ms-last)/1000),dt=Math.min(.10,frameSeconds);last=ms;
   if(session && (!wasXR||!frameXR))return;
   if(session){
@@ -249,6 +255,7 @@ function frame(ms,frameXR){
       trackingSign.position.set(0,.19,-1.22).applyQuaternion(trackingSign.quaternion).add(eye);
     }
   }
+  // Pause simulation during floor placement and while the player returns to start.
   if(!placing&&!waiting){
     bank+=dt;const steps=Math.floor(bank/STEP);
     for(let i=0;i<steps;i++){if(session)sample.lerpVectors(previous,inputHead,(i+1)/steps);physics(STEP);bank-=STEP;}
@@ -259,6 +266,7 @@ function frame(ms,frameXR){
     if(orbit){camera.position.add(vec.set(0,1.15,2.65).applyAxisAngle(axis,yaw));camera.lookAt(game.x,.55,-game.z);}
     eye.copy(camera.position);camera.layers.set(0);if(orbit)camera.layers.enable(3);
   }
+  // Draw the active course and update spatial audio after physics has advanced.
   if(!placing){art.draw(game,dt,eye);audio.update(game,session?xrHeading:-yaw);}
   selector.visible=Math.floor(ms/430)%2===0;
   if((game.phase==='dead'||game.phase==='won') && menu.visible){menu.position.copy(eye);root.worldToLocal(menu.position);
