@@ -111,23 +111,23 @@ export class Art {
   draw(game,dt,eye){
     if(this.gap!==game.gap||this.stageStart!==Math.max(0,Math.min(game.lanes.length-11,Math.floor(game.z/game.gap)-2))||this.rest!==game.rest)this.stage(game);
     const b=this.moving,s=this.shadows,d=this.debugBatch;
-    const rz=game.rescueZ,near=Math.abs(game.z-rz)<11;
+    const rz=game.rescueZ,bz=game.basketZ,near=Math.abs(game.z-rz)<11,basketNear=Math.abs(game.z-bz)<11;
     for(let i=0;i<2;i++){
-      const sign=this.rescueSigns[i],x=i?1:-1;
-      sign.visible=near&&(i?game.kitten!=='home':game.kitten==='waiting');
+      const sign=this.rescueSigns[i],x=i?1:-1,z=i?bz:rz;
+      sign.visible=(i?basketNear:near)&&(i?game.kitten!=='home':game.kitten==='waiting');
       if(sign.visible){
-        sign.position.set(x,1.17,-rz);
-        arrow(b,x,.85+.045*Math.sin(game.t*4),rz,-1);
+        sign.position.set(x,1.17,-z);
+        arrow(b,x,.85+.045*Math.sin(game.t*4),z,-1);
       }
     }
-    if(near){
-      b.box(1,.09,rz,.56,.16,.42,0xaa633a);
+    if(near&&game.kitten==='waiting')kitten(b,-1,.015,rz);
+    if(basketNear){
+      b.box(1,.09,bz,.56,.16,.42,0xaa633a);
       for(const side of sides){
-        b.box(1+side*.26,.20,rz,.07,.22,.46,gold);
-        b.box(1,.20,rz+side*.20,.54,.22,.06,0xe6a55d);
+        b.box(1+side*.26,.20,bz,.07,.22,.46,gold);
+        b.box(1,.20,bz+side*.20,.54,.22,.06,0xe6a55d);
       }
-      if(game.kitten==='waiting')kitten(b,-1,.015,rz);
-      if(game.kitten==='home')kitten(b,1,.16,rz);
+      if(game.kitten==='home')kitten(b,1,.16,bz);
     }
     if(game.kitten==='carrying')kitten(b,game.x+.25,.67,game.z+.36);
     for(let i=this.stageStart;i<Math.min(game.lanes.length,this.stageStart+11);i++){

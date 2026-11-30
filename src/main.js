@@ -66,7 +66,7 @@ function action(){
 }
 $('rescan').onclick=()=>{if(session)recalibrate();};
 $('action').onclick=action;$('exit').onclick=()=>session?.end();
-$('sound').onclick=()=>{audio.unlock();audio.toggle();$('sound').textContent=audio.muted?'Sound off':'Sound on';};
+$('sound').onclick=()=>{const playing=audio.ctx?.state==='running'&&!audio.muted;audio.unlock();if(playing||audio.muted)audio.toggle();$('sound').textContent=audio.muted?'Sound off':'Sound on';};
 const mapping={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
 window.addEventListener('keydown',e=>{
   if(session)return;const k=e.key.toLowerCase();if(!['w','a','s','d',' ','shift','v','r','enter',...Object.keys(mapping)].includes(k))return;
@@ -178,6 +178,7 @@ function physics(dt){
   feedback();
 }
 function frame(ms,frameXR){
+  audio.music();
   const frameSeconds=Math.max(0,(ms-last)/1000),dt=Math.min(.10,frameSeconds);last=ms;
   if(session && (!wasXR||!frameXR))return;
   if(session){
@@ -257,7 +258,7 @@ function frame(ms,frameXR){
   if(ms>=uiAt){
     uiAt=ms+180;$('rescan').hidden=!session||!floor.offerRescan;$('hud').textContent='Lane '+game.furthest+'/'+(game.lanes.length-1)+'  ·  Time '+Math.floor(game.t/60)+':'+String(Math.floor(game.t%60)).padStart(2,'0')+'  ·  Score '+game.score;
     $('hint').textContent=placing?floor.label:
-      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'||game.phase==='won'?game.message:game.phase==='start'?'Begin the crossing':game.kitten==='carrying'?'Carry the kitten to the basket on the right':game.kitten==='waiting'&&Math.abs(game.z-game.rescueZ)<game.gap?'Find the kitten on the left':(game.lanes[Math.min(game.furthest+1,game.lanes.length-1)].kind==='pendulum'?'Let the weight swing aside, then walk through':'Cross when clear · avoid red hazards');
+      waiting?'Move to the amber ring · '+Math.hypot(inputHead.x,inputHead.z).toFixed(1)+' m':game.phase==='dead'||game.phase==='won'?game.message:game.phase==='start'?'Begin the crossing':game.kitten==='carrying'?'Cross one river lane · basket ahead on the right':game.kitten==='waiting'&&Math.abs(game.z-game.rescueZ)<game.gap?'Find the kitten on the left':(game.lanes[Math.min(game.furthest+1,game.lanes.length-1)].kind==='pendulum'?'Let the weight swing aside, then walk through':'Cross when clear · avoid red hazards');
     $('action').textContent=placing?'Place start':game.phase==='dead'||game.phase==='won'?'Retry':game.phase==='start'?'Start run':'Hop';
     $('action').disabled=(placing&&!floor.valid)||waiting;
     if(debug){$('debug').hidden=false;$('debug').textContent=fps+' FPS · 72 Hz physics\n'+(session?floor.diagnostic:'Simulator')+' · '+(renderer.xr.hasDepthSensing()?'depth active':'no depth');}

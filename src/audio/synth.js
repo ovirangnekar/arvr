@@ -14,6 +14,14 @@ export class Synth {
         return {osc,gain,pan};
       });this.index=0;
     }
+    if(!this.band){
+      // Music stays centered on both speakers; only world effects use distance attenuation.
+      this.band=['triangle','triangle','sine'].map(type=>{
+        const osc=this.ctx.createOscillator(),gain=this.ctx.createGain();
+        osc.type=type;gain.gain.value=0;osc.connect(gain);gain.connect(this.master);osc.start();
+        return {osc,gain};
+      });
+    }
     if(!this.cry){
       this.cry=this.ctx.createOscillator();this.cry.type="triangle";
       this.cryGain=this.ctx.createGain();this.cryGain.gain.value=0;
@@ -49,10 +57,25 @@ export class Synth {
       gain.exponentialRampToValueAtTime(.0001,now+.38);
     }
 
-    if(now>=this.next){
-      const key=melody[this.beat++%melody.length];this.next=now+.20;
-      if(key)this.note(key,.14,game.x,game.z,.058);
-      if(this.beat%4===0)this.note(bass[Math.floor((this.beat-1)/8)%4],.32,game.x,game.z,.075);
+  }
+  music(){
+    if(!this.ctx||this.muted||this.ctx.state!=='running')return;
+    const now=this.ctx.currentTime;
+    if(this.next<now)this.next=now;
+    while(this.next<now+.08){
+      const step=this.beat++,t=this.next;
+      this.next+=.20;
+      const lead=melody[step%melody.length];
+      if(lead)this.tone(0,lead+12,t,.15,.24);
+      if(step%2===0)this.tone(1,bass[Math.floor(step/8)%4]+(step%4===2?7:0),t,.23,.19);
+      if(step%4===0)this.tone(2,48,t,.085,.22);
     }
+  }
+  tone(index,midi,t,length,volume){
+    const {osc,gain}=this.band[index];
+    osc.frequency.setValueAtTime(440*2**((midi-69)/12),t);
+    gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(volume,t+.012);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+length);
   }
 }
